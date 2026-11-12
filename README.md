@@ -34,6 +34,49 @@ webhook**.
 
 ## How a question travels
 
+### Architecture
+
+```mermaid
+flowchart LR
+    subgraph Chat["Group chat (Feishu / Lark)"]
+        U["member: @bot question"]
+        CARD["answer card"]
+        TH["thread reply"]
+    end
+
+    subgraph Host["Your machine"]
+        subgraph Bot["chatops-bot (Go, one binary)"]
+            POLL["poller<br/>per chat"]
+            Q["queue"]
+            W["worker<br/>one run per scope"]
+            ST[("state<br/>data_dir, atomic JSON")]
+            F["outbound filter<br/>(optional hook)"]
+        end
+        CLI["lark-cli<br/>(operator identity)"]
+        CC["claude --print<br/>in your working dir"]
+        WD["working dir:<br/>CLAUDE.md · skills · MCP"]
+        CFG["config.jsonc + secrets.env<br/>(outside the repo)"]
+    end
+
+    U -- "read messages" --> CLI --> POLL
+    POLL --> Q --> W
+    W <--> ST
+    W -- "prompt: context + question + guide" --> CC
+    CC --- WD
+    CC -- "stream-json answer" --> W
+    W --> F
+    F -- "incoming webhook" --> CARD
+    F -- "lark-cli reply" --> TH
+    CFG -. "every external call:<br/>argv templates, ids, webhooks" .-> Bot
+```
+
+Changes proposed by Claude are never run directly: the answer carries an
+approval marker, the bot posts an approval card, and only an approve word from
+the chat starts a second run with the act-level tools (see
+[Approval of changes](#approval-of-changes)).
+
+### Step by step
+
 ```
  chat                       chatops-bot (one worker per chat)                 your machine
  ────                       ─────────────────────────────────                 ────────────

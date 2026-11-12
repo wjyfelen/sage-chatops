@@ -1,5 +1,7 @@
 # claude-chatops-bot
 
+**English** | [简体中文](README.zh-CN.md)
+
 A small daemon that lets a team ask questions in a group chat and get answers
 from **Claude Code running on your own machine**. Someone @-mentions the bot,
 the daemon runs `claude --print` in a working directory you picked, and the
@@ -297,9 +299,9 @@ settings, secrets and data.
 
 `install --shim` puts a link named `lark-cli` in `install.shim_dir` (default
 `~/.local/bin`, which must come first in `PATH`). The link points at
-`chatops-bot`, which, started under that name, takes the shared lock and runs
-the real `lark-cli`; where that is, is recorded in `chatops-bot.shim.json`
-next to the binary. The installer never replaces a file it did not create:
+`chatops-bot`; started under that name, it takes the shared lock and runs the
+real `lark-cli`, whose location is recorded in `chatops-bot.shim.json` next to
+the binary. The installer never replaces a file it did not create:
 
 * if the real `lark-cli` itself sits where the shim would go, it stops and
   asks you to move the real binary and pass `--real-cli <new path>`, or to
@@ -386,8 +388,8 @@ stdin unless `{prompt}` is used). `im.ops` — `read_recent` `{group_id} {since}
 {thread_id}`. `outbound.argv` — `{chat} {sender}`.
 
 **Profiles.** Profiles come from the `claude.profiles` list. A profile's empty
-fields fall back to the `claude` section. Switching health-checks the profile first and stores its name
-in the chat's `profile`; a profile with a different `home` starts the chat's
+fields fall back to the `claude` section. Switching health-checks the profile
+first and stores its name in the chat's `profile`; a profile with a different `home` starts the chat's
 conversations afresh, because sessions belong to a Claude home.
 
 **Outbound filter.** The program gets `{"content","chat","sender","question"}`
@@ -439,7 +441,7 @@ chatops-bot [-config FILE] COMMAND
 | `forget CHAT` | drop a chat's conversations and approvals; the cursor and seen ids stay so nothing is answered twice (restart the daemon afterwards) |
 | `ids GROUP [N]` | list the last N (default 20, at most 50) messages of a group, oldest first, with sender ids and the ids of everyone mentioned; works before the settings are filled in |
 | `install` | install the binary, settings template, secrets file and user service. Flags: `--dry-run` (print the plan only), `--no-service`, `--shim`, `--real-cli PATH`, `--shim-dir DIR`, `--bin DIR`, `--secrets FILE`, `--data DIR`, `--name LABEL`; empty flags fall back to the `install` keys of the settings |
-| `uninstall` | stop and remove the service, the binary and the shim (only one written by `install`); `--dry-run`, `--name`, `--bin`, `--shim-dir` |
+| `uninstall` | stop and remove the service, the binary and the shim (the shim only if `install` wrote it); `--dry-run`, `--name`, `--bin`, `--shim-dir` |
 | `cli-guard ARGS` | run the real `lark-cli` while holding the shared lock (the shim does this) |
 | `version` | build version |
 

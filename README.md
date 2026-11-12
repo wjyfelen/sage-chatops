@@ -75,6 +75,84 @@ approval marker, the bot posts an approval card, and only an approve word from
 the chat starts a second run with the act-level tools (see
 [Approval of changes](#approval-of-changes)).
 
+### Typical scenarios
+
+**1. A question in the main chat**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor M as Member
+    participant C as Group chat
+    participant L as lark-cli
+    participant B as chatops-bot
+    participant CL as claude --print
+    participant W as Webhook
+    M->>C: @bot why did last night's job fail?
+    loop every limits.poll_sec
+        B->>L: read_recent (since cursor)
+        L-->>B: new messages
+    end
+    B->>B: keep: mentions the bot, asker allowed, not seen before
+    B->>L: react (Typing) on the question
+    B->>L: read_before → context (last 20 min, max 12)
+    B->>CL: guide (observe) + context + question, resume scope session
+    Note over B,W: progress notes at 90s / 300s / 720s if still running
+    CL-->>B: stream-json answer
+    B->>B: outbound filter (if configured)
+    B->>W: answer card
+    W-->>C: card shown in the chat
+    B->>B: save session id and cursor (atomic write)
+```
+
+**2. A change that needs approval**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor M as Member
+    participant B as chatops-bot
+    participant CL as claude --print
+    participant C as Group chat
+    M->>B: @bot the worker is stuck, can you restart it?
+    B->>CL: observe mode (read-only tools)
+    CL-->>B: diagnosis + "[[needs-approval]] restart worker-2"
+    B->>C: answer card + "Changes waiting for approval"
+    alt approve word in the same scope, within approval_ttl_sec
+        M->>B: @bot <approve word>
+        B->>CL: act mode (act_tools), same session, run the listed change once
+        CL-->>B: result
+        B->>C: result card
+    else reject word / another question / timeout
+        B->>B: drop the pending change
+        B->>C: "Pending changes dropped" (reject) or "replaced" (new question)
+    end
+```
+
+**3. A question asked inside a thread**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor M as Member
+    participant B as chatops-bot
+    participant L as lark-cli
+    participant CL as claude --print
+    participant W as Webhook
+    M->>L: @bot follow-up (inside a thread)
+    B->>L: read_thread → earlier thread messages (max 12)
+    B->>CL: thread's own session
+    CL-->>B: answer
+    loop up to 4 attempts (waits 5s / 20s / 60s / 180s)
+        B->>L: thread_card reply (operator identity)
+    end
+    alt reply posted
+        L-->>M: answer in the thread
+    else every attempt failed
+        B->>W: short notice in the main chat (no answer text, link if im.thread_link)
+    end
+```
+
 ### Step by step
 
 ```

@@ -13,6 +13,8 @@
 [`lark-cli`](https://github.com/larksuite/cli) 以**你**（运维者）的身份登录来读取群聊，
 并通过自定义机器人的 **incoming webhook**（入站 webhook）在主聊天界面发消息。
 
+**平台：** 当前内置飞书 / Lark；钉钉、企业微信等见[接入其他 IM](#接入其他-im)。
+
 > 模块路径：`github.com/wjyfelen/claude-chatops-bot`。fork 后应在 `go.mod` 和各 import 路径中修改它。
 
 ---
@@ -27,7 +29,8 @@
 6. [命令行](#命令行)
 7. [风险模型](#风险模型)
 8. [已知缺口](#已知缺口)
-9. [参与开发](#参与开发)
+9. [接入其他 IM](#接入其他-im)
+10. [参与开发](#参与开发)
 
 ---
 
@@ -452,6 +455,17 @@ chatops-bot [-config FILE] COMMAND
   `/open-apis/authen/v1/user_info`，预期一次已鉴权的调用会让 `lark-cli` 刷新即将过期的
   用户 token。这一点**尚未用真实账号验证**；如果你的 token 仍会失效，就把 `renew`
   指向一个确实会刷新 token 的调用，或关闭 `keep_token_fresh`，依靠登录告警。
+
+---
+
+## 接入其他 IM
+
+当前只内置飞书 / Lark。bot 核心只通过 `internal/im/im.go` 里的接口与聊天平台交互，
+因此接入其他平台需要写一个适配器。
+[docs/adding-an-im-adapter.zh-CN.md](docs/adding-an-im-adapter.zh-CN.md) 说明了各接口
+及其调用时机、飞书适配器如何对应这些接口、新适配器在哪里注册、钉钉和企业微信在读消息与
+发消息上各提供什么（附能力对照表和缺失能力的降级方式），以及如何用假实现和本地端到端
+运行来测试适配器。
 
 ---
 

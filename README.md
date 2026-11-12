@@ -16,6 +16,9 @@ public [`lark-cli`](https://github.com/larksuite/cli) signed in as **you** (the
 operator) and posts on the main chat surface through a custom-bot **incoming
 webhook**.
 
+**Platforms:** Feishu / Lark is built in. For DingTalk, WeCom and other
+platforms, see [Other IM platforms](#other-im-platforms).
+
 > Module path: `github.com/wjyfelen/claude-chatops-bot`. Forks should change it in `go.mod` and the import paths.
 
 ---
@@ -30,7 +33,8 @@ webhook**.
 6. [Command line](#command-line)
 7. [Risk model](#risk-model)
 8. [Known gaps](#known-gaps)
-9. [Working on the code](#working-on-the-code)
+9. [Other IM platforms](#other-im-platforms)
+10. [Working on the code](#working-on-the-code)
 
 ---
 
@@ -490,6 +494,18 @@ chatops-bot [-config FILE] COMMAND
   verified with a real account**; if your tokens still lapse, point `renew`
   at a call that does refresh them, or turn `keep_token_fresh` off and rely on
   the sign-in alert.
+
+---
+
+## Other IM platforms
+
+Only Feishu / Lark is built in. The bot core talks to a chat platform only
+through the interfaces in `internal/im/im.go`, so another platform needs an
+adapter. [docs/adding-an-im-adapter.md](docs/adding-an-im-adapter.md) explains
+the interfaces and when they are called, how the Feishu adapter maps onto them,
+where to register a new adapter, what DingTalk and WeCom offer for reading and
+posting (with a capability matrix and how to degrade missing features), and how
+to test an adapter with fakes and a local end-to-end run.
 
 ---
 

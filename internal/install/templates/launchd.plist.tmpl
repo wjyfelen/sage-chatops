@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Written by `chatops-bot install`; edits are overwritten on reinstall. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>{{xml .Label}}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{{xml .Binary}}</string>
+    <string>-config</string>
+    <string>{{xml .Settings}}</string>
+    <string>run</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>{{xml .Path}}</string>
+    <!-- The daemon reads "env:KEY" secrets from this file itself; they are never stored here. -->
+    <key>CHATOPS_BOT_ENV_FILE</key>
+    <string>{{xml .EnvFile}}</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <!-- Seconds between restarts: a failed start posts a card, so do not retry in a tight loop. -->
+  <key>ThrottleInterval</key>
+  <integer>45</integer>
+  <key>StandardOutPath</key>
+  <string>{{xml .DataDir}}/logs/launchd.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>{{xml .DataDir}}/logs/launchd.err.log</string>
+</dict>
+</plist>

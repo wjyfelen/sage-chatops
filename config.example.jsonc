@@ -1,0 +1,209 @@
+// Settings for claude-chatops-bot — a template, not a working configuration.
+//
+// Copy it OUTSIDE this repository, e.g. to ~/.config/claude-chatops-bot/config.jsonc
+// (or point -config / $CHATOPS_BOT_CONFIG at it), and never commit the filled-in copy.
+//
+// Format: JSON with // and /* */ comments and trailing commas.
+// Values in <angle brackets> are placeholders you must replace; empty values are
+// either optional or fall back to the default named in the comment.
+// Secrets are written as "env:VARIABLE" and read from the environment at start-up;
+// signing_key accepts nothing else.
+// Commands are an executable plus an argument list — never a shell string. "{name}"
+// placeholders are filled in; an argument whose placeholders are all empty is dropped,
+// so optional flags are written "--flag={value}".
+{
+  // ── Bots: one entry per bot identity added to your chats ───────────────────
+  "bots": [
+    {
+      "name": "<bot-name>",               // any label; chats refer to it
+      // Member id of the bot inside the chat: @-mention the bot in the group once, then run
+      // `chatops-bot ids <group-chat-id>` and take the id printed next to the bot's name.
+      "member_id": "<bot-member-id>",
+      // Incoming webhook of the bot (group settings → bots). Treat it as a secret:
+      // prefer "env:VARIABLE" and keep the value in the env file.
+      "webhook": "<webhook URL, or env:VARIABLE>",
+      "signing_key": "",                  // optional webhook signature secret, only as "env:VARIABLE"
+    },
+  ],
+
+  // ── Chats: one entry per group the bot serves ───────────────────────────────
+  "chats": [
+    {
+      "name": "<chat-name>",              // label used in logs, state files and `forget`
+      "group_id": "<group-chat-id>",      // id of the group chat as the IM CLI reports it
+      "bot": "<bot-name>",                // which entry of "bots" answers here
+      "askers": [],                       // member ids allowed to ask (`chatops-bot ids` lists senders); empty = anyone
+      "cwd": "",                          // working directory for this chat; empty = claude.cwd
+      "profile": "",                      // active entry of claude.profiles; empty = claude defaults.
+                                          // Rewritten by the chat's profile command.
+    },
+  ],
+
+  // ── Claude Code ─────────────────────────────────────────────────────────────
+  "claude": {
+    "exec": "claude",                     // executable
+    // Arguments. Placeholders: {prompt} {model} {mcp} {resume} {mode} {guide} {tools}
+    // (comma-joined) {home} {cwd}; list placeholders repeat the argument per item: {tool} {add_dir}.
+    // The prompt is written to stdin unless {prompt} appears here.
+    "argv": [
+      "--print", "--verbose", "--output-format=stream-json",
+      "--append-system-prompt={guide}", "--allowedTools={tools}", "--permission-mode={mode}",
+      "--model={model}", "--resume={resume}", "--mcp-config={mcp}", "--add-dir={add_dir}",
+    ],
+    "env": { "CLAUDE_CONFIG_DIR": "{home}" }, // environment template; empty values are not set
+    "home": "",                           // Claude Code config directory for the bot ({home});
+                                          // empty = Claude Code's own default. A separate one keeps
+                                          // the bot's sessions apart from yours: sign in there once.
+    "model": "",                          // {model}; empty = whatever {home} is configured with
+    "cwd": "<absolute path of the working directory>", // its CLAUDE.md / skills / MCP define what the bot can do
+    "add_dirs": [],                       // extra readable directories ({add_dir})
+    "mcp_file": "",                       // {mcp}; empty = the working directory's own MCP setup
+    "observe_tools": ["Read", "Grep", "Glob"], // tools before approval; keep these read-only
+    "act_tools": [],                      // tools for an approved run
+    "act_mode": "acceptEdits",            // {mode} for an approved run
+    "guide_file": "",                     // Go text/template replacing the built-in guide (internal/bot/guide.tmpl)
+    "health_prompt": "Answer with the word ready and nothing else.",
+    "max_chars": 40000,                   // longer answers are shortened
+    // Profiles a chat can switch to. Empty fields fall back to the values above.
+    // e.g. { "name": "<profile-name>", "home": "<config directory>", "exec": "", "model": "<model id>" }
+    "profiles": [],
+  },
+
+  // ── IM adapter (Feishu / Lark through lark-cli) ─────────────────────────────
+  "im": {
+    "adapter": "feishu",
+    "cli": "lark-cli",                    // with the shim installed, the absolute path of the real binary saves a hop
+    // Argument templates per operation, merged over these defaults (override only what you need).
+    "ops": {
+      "read_recent": ["im", "+chat-messages-list", "--as", "user", "--format", "json", "--no-reactions",
+                      "--chat-id", "{group_id}", "--order", "asc", "--page-size", "40", "--start={since}"],
+      "read_before": ["im", "+chat-messages-list", "--as", "user", "--format", "json", "--no-reactions",
+                      "--chat-id", "{group_id}", "--order", "desc", "--page-size={count}", "--end={until}"],
+      "read_thread": ["im", "+threads-messages-list", "--as", "user", "--format", "json", "--no-reactions",
+                      "--thread", "{thread_id}", "--order", "asc", "--page-size", "40"],
+      "fetch_image": ["im", "+messages-resources-download", "--as", "user", "--format", "json",
+                      "--message-id", "{message_id}", "--file-key", "{key}", "--type", "image", "--output", "{file}"],
+      "react":       ["im", "reactions", "create", "--as", "user", "--message-id", "{message_id}", "--data", "{body}"],
+      "thread_card": ["im", "+messages-reply", "--as", "user", "--reply-in-thread", "--message-id", "{message_id}",
+                      "--msg-type", "interactive", "--content", "{card}"],
+      "thread_text": ["im", "+messages-reply", "--as", "user", "--reply-in-thread", "--message-id", "{message_id}",
+                      "--markdown", "{text}"],
+      "whoami":      ["auth", "status"],
+      // Any authenticated call works for "renew"; that this one makes lark-cli refresh the
+      // user token has NOT been verified with a real account (see README, Known gaps).
+      "renew":       ["api", "GET", "/open-apis/authen/v1/user_info", "--as", "user"],
+    },
+    "lock_file": "",                      // empty = <data_dir>/im-cli.lock
+    // Link added to the "thread reply failed" notice. Placeholders {group_id} {message_id}
+    // {thread_id}; empty = no link. Use your tenant's message-link format.
+    "thread_link": "",
+    "reaction": "Typing",                 // emoji type put on a question when it is picked up; "none" = no reaction
+    "keep_token_fresh": true,             // renew the operator token before it lapses
+    "renew_ahead_sec": 300,
+    "renew_check_sec": 900,
+    "renew_retry_sec": 30,
+    "alert_after_failures": 3,            // failed reads in a row before the sign-in check
+    "alert_quiet_sec": 3600,              // at most one sign-in alert per this period
+    "webhook_timeout_sec": 10,
+  },
+
+  // ── Limits (README "Defaults and why" explains each number) ─────────────────
+  "limits": {
+    "poll_sec": 8,
+    "poll_backoff_max_sec": 240,
+    "rescan_threads": 5,                  // threads with a session re-read on every poll
+    "queue_depth": 32,
+    "answer_timeout_sec": 900,
+    "progress_at_sec": [90, 300, 720],    // progress notes at these points of a run
+    "context_minutes": 20,                // main chat: only messages this recent count as context
+    "context_cap": 12,                    // at most this many context messages
+    "thread_memory": 32,                  // thread sessions kept (least recently used dropped)
+    "dedup_memory": 4096,                 // message ids remembered against double answers
+    "thread_retry_gaps_sec": [5, 20, 60, 180], // waits between thread reply attempts
+    "rollover_turns": 30,                 // start a fresh session after this many answers,
+    "rollover_hours": 12,                 // or this age,
+    "rollover_kb": 768,                   // or this transcript size
+    "approval_ttl_sec": 900,
+    "probe_timeout_sec": 45,              // profile health check
+    "probe_cache_sec": 600,
+    "startup_probe_sec": 60,              // start-up and doctor health check
+    "hook_timeout_sec": 20,               // outbound filter and alert hook
+  },
+
+  // ── Approval of changes proposed by Claude ──────────────────────────────────
+  "approval": {
+    "marker": "[[needs-approval]]",       // line prefix Claude uses for a proposed change
+    "approve": [],                        // words that run the pending changes once; empty = approvals off
+    "reject": [],                         // words that drop them
+  },
+
+  // ── Chat commands (sent as @bot <word>); empty disables ─────────────────────
+  "commands": {
+    "abort": [],                          // stop the run of the current thread / main chat
+    "profile": "",                        // list profiles, or switch: <word> <number|exact name>
+  },
+
+  // ── Everything the bot writes in the chat. {name} markers are filled in. ────
+  "texts": {
+    "tag_answer": "Answer",
+    "tag_approval": "Approval needed",
+    "tag_failed": "Failed",
+    "tag_info": "Info",
+    "answer_footer": "{elapsed} · {profile}",
+    "progress": "Still on it: {elapsed} elapsed.",
+    "timeout": "No answer within {limit}, so the run was stopped. Try a narrower question.",
+    "failed": "The run ended with an error: {reason}",
+    "aborted": "Run stopped.",
+    "idle": "There is no run to stop here.",
+    "fresh_start": "Earlier conversation could not be resumed; this answer starts from scratch.",
+    "approval_heading": "Changes waiting for approval",
+    "approval_hint": "Mention me with `{approve}` to run them once, or `{reject}` to drop them.",
+    "approval_off": "Approval words are not configured for this bot, so these changes cannot be run from the chat.",
+    "rejected": "Pending changes dropped.",
+    "superseded": "A newer question replaced the changes that were waiting for approval.",
+    "relay_label": "",                    // subtitle on thread replies (sent as you); empty = none
+    "relay_footer": "",                   // extra footer line on thread replies; empty = none
+    "thread_lost": "A reply for a thread question could not be posted there after {attempts} attempts. {link}",
+    "withheld": "The outbound filter held this reply back.",
+    "auth_title": "IM sign-in needed",
+    "auth_body": "The bot has stopped seeing new messages here because the IM CLI on its host is signed out. Signing in again is enough: questions asked in the meantime are picked up from the saved read position.",
+    "startup_title": "Bot is not running",
+    "startup_body": "Claude Code did not answer a health check (home: {home}). Sign in with that home on the bot host; the service manager retries the start. Detail: {reason}",
+    "profile_title": "Profiles",
+    "profile_hint": "Send `{command} <number>` or `{command} <exact name>` to switch.",
+    "profile_ready": "ready",
+    "profile_down": "unavailable ({reason})",
+    "profile_none": "No profiles are configured.",
+    "profile_unknown": "There is no profile `{name}`. Send `{command}` for the list.",
+    "profile_refused": "Profile `{name}` failed its health check, so nothing changed: {reason}",
+    "profile_saved": "This chat now uses profile `{name}`.",
+    "profile_error": "The switch could not be saved: {reason}",
+  },
+
+  // ── Outbound filter (nothing is filtered unless argv is set) ────────────────
+  "outbound": {
+    // External program: JSON {"content","chat","sender","question"} on stdin, a decision
+    // {"action":"allow"|"replace"|"block","text":...} on stdout. Placeholders {chat} {sender}.
+    "argv": [],
+    "on_error": "withhold",               // filter failed or timed out: "withhold" or "deliver"
+  },
+
+  // ── Alert hook, run in addition to the chat card ────────────────────────────
+  "alert": {
+    "argv": [],                           // placeholders {chat} {title} {body}; empty = none
+  },
+
+  "log": { "level": "info", "max_mb": 20, "keep": 3 },
+
+  "data_dir": "~/.local/state/claude-chatops-bot", // state, logs, downloaded images (mode 700)
+
+  // ── Defaults of `chatops-bot install` (its flags win) ────────────────────────
+  "install": {
+    "label": "claude-chatops-bot",        // service name
+    "bin_dir": "~/.local/bin",
+    "shim_dir": "~/.local/bin",           // where the optional lark-cli shim goes (must lead PATH)
+    // KEY=VALUE file behind "env:KEY" values. run, doctor, status, forget and ids load it
+    // when it exists ($CHATOPS_BOT_ENV_FILE overrides this path; variables already set win).
+    "env_file": "~/.config/claude-chatops-bot/secrets.env",
+  },
+}

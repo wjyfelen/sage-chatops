@@ -22,6 +22,7 @@ type Texts struct {
 	ApprovalHint    string `json:"approval_hint"` // {approve} {reject}
 	ApprovalOff     string `json:"approval_off"`
 	Rejected        string `json:"rejected"`
+	NotApprover     string `json:"not_approver"`
 	Superseded      string `json:"superseded"`
 
 	RelayLabel  string `json:"relay_label"`  // header subtitle of thread replies; empty = none
@@ -59,6 +60,7 @@ func (t *Texts) defaults() []strField {
 		{&t.ApprovalHint, "Mention me with `{approve}` to run them once, or `{reject}` to drop them."},
 		{&t.ApprovalOff, "Approval words are not configured for this bot, so these changes cannot be run from the chat."},
 		{&t.Rejected, "Pending changes dropped."},
+		{&t.NotApprover, "Only an approver of this chat can run or drop these changes; they are still waiting."},
 		{&t.Superseded, "A newer question replaced the changes that were waiting for approval."},
 		{&t.ThreadLost, "A reply for a thread question could not be posted there after {attempts} attempts. {link}"},
 		{&t.Withheld, "The outbound filter held this reply back."},

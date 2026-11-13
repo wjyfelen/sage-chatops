@@ -101,7 +101,7 @@ func (w *Worker) admit(ctx context.Context, m im.Message) {
 		return
 	}
 	log := w.log.With("scope", scopeOf(m), "msg_id", m.ID)
-	if len(ch.Askers) > 0 && !slices.Contains(ch.Askers, m.SenderID) {
+	if len(ch.Askers) > 0 && !slices.Contains(ch.Askers, m.SenderID) && !slices.Contains(ch.Approvers, m.SenderID) {
 		log.Info("mention ignored: sender is not in askers", "sender", m.SenderID)
 		return
 	}

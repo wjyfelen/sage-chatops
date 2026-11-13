@@ -295,6 +295,12 @@ func ask(text string) im.Message {
 		CreateMs: 1_700_000_000_000 + seq*1000}
 }
 
+// from changes who sent the message.
+func from(m im.Message, member string) im.Message {
+	m.SenderID, m.SenderName = member, member
+	return m
+}
+
 func inThread(m im.Message, thread string) im.Message {
 	m.InThread, m.ThreadID = true, thread
 	return m

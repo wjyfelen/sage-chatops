@@ -66,6 +66,7 @@ type Session struct {
 type Ask struct {
 	Changes   []string  `json:"changes"`
 	SessionID string    `json:"session_id"`
+	Asker     string    `json:"asker,omitempty"` // member whose question proposed the changes
 	At        time.Time `json:"at"`
 }
 

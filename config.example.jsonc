@@ -33,6 +33,8 @@
       "group_id": "<group-chat-id>",      // id of the group chat as the IM CLI reports it
       "bot": "<bot-name>",                // which entry of "bots" answers here
       "askers": [],                       // member ids allowed to ask (`chatops-bot ids` lists senders); empty = anyone
+      "approvers": [],                    // member ids allowed to run or drop proposed changes; empty = only the member
+                                          // who asked. Approvers are admitted even when not in askers.
       "cwd": "",                          // working directory for this chat; empty = claude.cwd
       "profile": "",                      // active entry of claude.profiles; empty = claude defaults.
                                           // Rewritten by the chat's profile command.
@@ -160,6 +162,7 @@
     "approval_hint": "Mention me with `{approve}` to run them once, or `{reject}` to drop them.",
     "approval_off": "Approval words are not configured for this bot, so these changes cannot be run from the chat.",
     "rejected": "Pending changes dropped.",
+    "not_approver": "Only an approver of this chat can run or drop these changes; they are still waiting.",
     "superseded": "A newer question replaced the changes that were waiting for approval.",
     "relay_label": "",                    // subtitle on thread replies (sent as you); empty = none
     "relay_footer": "",                   // extra footer line on thread replies; empty = none

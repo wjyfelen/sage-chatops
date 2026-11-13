@@ -249,6 +249,46 @@ func TestApprovalRejectSupersedeExpire(t *testing.T) {
 	tu.Must(t, r.claude.last().Mode == "", "expired approval must not run")
 }
 
+func TestApprovalOnlyByAskerWithoutApprovers(t *testing.T) {
+	r := newRig(t, `,"act_tools":["Bash"]`, "")
+	proposingClaude(r)
+	r.poll(ask("fix the worker")) // asked by m_alice
+	r.poll(from(ask("approve"), "m_bob"))
+	_, texts := r.post.got()
+	tu.Must(t, anyContains(texts, "Only an approver"), "someone else's approval is refused")
+	tu.Must(t, r.claude.last().Mode == "", "refused approval must not run the changes")
+	r.poll(from(ask("reject"), "m_bob"))
+	_, waiting := r.w.store.Ask(state.GroupScope)
+	tu.Must(t, waiting, "a refused reject must not drop the changes")
+	r.poll(ask("approve"))
+	tu.Must(t, r.claude.last().Mode == "acceptEdits", "the asker may approve")
+}
+
+func TestApprovalByApproversOnly(t *testing.T) {
+	r := newRig(t, `,"act_tools":["Bash"]`, "")
+	r.cfg.Chats[0].Askers, r.cfg.Chats[0].Approvers = []string{"m_alice"}, []string{"m_dev"}
+	r.w.chat.Askers, r.w.chat.Approvers = []string{"m_alice"}, []string{"m_dev"}
+	proposingClaude(r)
+	r.poll(ask("fix the worker"))
+	r.poll(ask("approve"))
+	_, texts := r.post.got()
+	tu.Must(t, anyContains(texts, "Only an approver"), "the asker is not an approver here")
+	tu.Must(t, r.claude.last().Mode == "", "asker approval must not run")
+	r.poll(from(ask("approve"), "m_outsider"))
+	_, waiting := r.w.store.Ask(state.GroupScope)
+	tu.Must(t, waiting, "a member outside askers and approvers is ignored")
+	r.poll(from(ask("approve"), "m_dev")) // not in askers, admitted as an approver
+	tu.Must(t, r.claude.last().Mode == "acceptEdits", "an approver may approve")
+}
+
+func TestApprovalWithoutRecordedAskerIsRefused(t *testing.T) {
+	r := newRig(t, "", "")
+	r.w.store.SetAsk(state.GroupScope, &state.Ask{Changes: []string{"x"}, SessionID: "s", At: r.now})
+	r.poll(ask("approve"))
+	_, texts := r.post.got()
+	tu.Must(t, anyContains(texts, "Only an approver"), "approval saved before upgrade fails closed")
+}
+
 func TestApprovalOffWithoutWords(t *testing.T) {
 	r := newRig(t, "", "")
 	r.cfg.Approval.Approve = nil

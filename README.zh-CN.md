@@ -94,7 +94,7 @@ sequenceDiagram
         B->>L: read_recent（从 cursor 起）
         L-->>B: 新消息
     end
-    B->>B: 保留：@了机器人、提问者在允许名单、未处理过
+    B->>B: 保留：@了机器人、发送者在提问者或审批人名单、未处理过
     B->>L: 给问题加表情回应（Typing）
     B->>L: read_before → 上下文（近 20 分钟，最多 12 条）
     B->>CL: guide（observe）+ 上下文 + 问题，恢复该 scope 的 session
@@ -119,7 +119,7 @@ sequenceDiagram
     B->>CL: observe 模式（只读工具）
     CL-->>B: 诊断 + "[[needs-approval]] restart worker-2"
     B->>C: 回答卡片 + "待审批的变更"
-    alt 同一 scope 内、approval_ttl_sec 之内发来批准词
+    alt 审批人在同一 scope 内、approval_ttl_sec 之内发来批准词
         M->>B: @bot <批准词>
         B->>CL: act 模式（act_tools），同一 session，执行所列变更一次
         CL-->>B: 结果
@@ -160,7 +160,7 @@ sequenceDiagram
  群聊                        chatops-bot（每个群一个 worker）                   你的机器
  ────                       ─────────────────────────────────                 ────────────
  @bot X 为什么失败？ ──────▶ 轮询（lark-cli，运维者身份）
-                            ├─ 丢弃：机器人消息、重复、没 @、不在提问者名单
+                            ├─ 丢弃：机器人消息、重复、没 @、不在提问者或审批人名单
                             ├─ 中止词？停止该 scope 的运行
                             └─ 入队 ──▶ 消费者（同时只跑一次）
                                          ├─ 给问题加表情回应
@@ -316,10 +316,20 @@ level="observe|act">`、`<reply_format>` 和 `<asker …/>`。user prompt 为：
 ```
 
 机器人去掉这些行，把它们显示在 *Changes waiting for approval* 下，并为当前 scope
-记住它们。随后提问者在**同一** scope 回复批准词；变更以 **act** 模式
+记住它们。随后审批人在**同一** scope 回复批准词；变更以 **act** 模式
 （`claude.act_tools`、`claude.act_mode`）在同一 session 中执行一次。
 拒绝词、该 scope 内的任何其他问题，或超过 `limits.approval_ttl_sec`，都会丢弃它们。
 未配置批准词时，提出的变更会显示但无法执行。标记由 `approval.marker` 配置。
+
+谁是审批人，按群用 `chats[].approvers` 配置：
+
+* **为空**（默认）：只有提出这个问题的人；
+* **已配置**：只有名单里的人，提问者不在名单里就不能批。
+  适用于提问的人（产品、运营）判断不了变更风险、需要工程师或服务负责人拍板的场景。
+  审批人即使不在 `askers` 里，发的消息也会被接收。
+
+其他人发批准词或拒绝词，会收到 `texts.not_approver` 的提示，变更继续等待。
+旧版本保存、没有记录提问者的待审批变更，一律拒绝（fail-closed），直到超时失效。
 
 ---
 
@@ -341,7 +351,7 @@ JSONC 格式（允许注释和尾逗号），启动时读取一次；修改后�
 | 分组 | 用途 | 键 |
 |---|---|---|
 | `bots[]` | 机器人身份 | `name`, `member_id`, `webhook`, `signing_key` |
-| `chats[]` | 服务的群 | `name`, `group_id`, `bot`, `askers`（空 = 任何人）, `cwd`, `profile` |
+| `chats[]` | 服务的群 | `name`, `group_id`, `bot`, `askers`（空 = 任何人）, `approvers`（空 = 提问者本人）, `cwd`, `profile` |
 | `claude` | Claude Code 如何启动 | `exec`, `argv`, `env`, `home`, `model`, `cwd`, `add_dirs`, `mcp_file`, `observe_tools`, `act_tools`, `act_mode`, `guide_file`, `health_prompt`, `max_chars`, `profiles[]`（`name`, `home`, `exec`, `model`） |
 | `im` | 聊天适配器 | `adapter`, `cli`, `ops`（各操作的 argv）, `lock_file`, `thread_link`, `reaction`, `keep_token_fresh`, `renew_ahead_sec`, `renew_check_sec`, `renew_retry_sec`, `alert_after_failures`, `alert_quiet_sec`, `webhook_timeout_sec` |
 | `limits` | 时间与大小 | 见下一节 |
@@ -426,7 +436,7 @@ chatops-bot [-config FILE] COMMAND
 
 | 风险 | 限制手段 | 剩余风险 |
 |---|---|---|
-| 群里任何人都能让 Claude 在你的工作目录里执行操作 | 默认 observe 模式；变更需要同一 scope 内提问者发出批准词，且只执行一次；`chats[].askers` 可收窄谁能提问 | guide 只是指令，不是沙箱，`observe_tools` 也可能过宽（一个通用 shell 工具就让它形同虚设）。凡是工作目录能触达的 MCP server 和 CLI，都应视为群成员可触达。 |
+| 群里任何人都能让 Claude 在你的工作目录里执行操作 | 默认 observe 模式；变更需要同一 scope 内由提问者本人发出批准词（配置了 `chats[].approvers` 时只认名单里的人），且只执行一次；`chats[].askers` 可收窄谁能提问 | guide 只是指令，不是沙箱，`observe_tools` 也可能过宽（一个通用 shell 工具就让它形同虚设）。凡是工作目录能触达的 MCP server 和 CLI，都应视为群成员可触达。 |
 | 通过聊天内容进行 prompt 注入 | 消息正文在带标签的块内做转义；上下文标注为背景信息 | 模型仍可能被它读到的内容说服。act 工具要保持窄。 |
 | 凭证泄露 | webhook 和密钥只能经 `env:` 提供；secrets 文件和配置为 600 权限，数据目录为 700；日志只记录模板，不记录消息正文或 webhook URL | 能登录你用户账号的人都能读到它们。 |
 | 你的用户 token 被两个进程同时刷新 | 守护进程的每次 `lark-cli` 调用都持有同一把跨进程锁；可选的 shim 让你的终端和其他 agent 也在这把锁后排队 | 不经 `lark-cli` 直接调用平台 API 的工具不在覆盖范围内。 |

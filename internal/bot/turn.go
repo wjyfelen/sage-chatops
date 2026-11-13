@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,6 +24,8 @@ func (w *Worker) handle(ctx context.Context, t task) {
 	switch {
 	case !waiting:
 		w.answer(ctx, t, turnOpts{})
+	case (isWord(cfg.Approval.Approve, t.question) || isWord(cfg.Approval.Reject, t.question)) && !w.mayApprove(ask, t.msg.SenderID):
+		w.sendText(ctx, t.msg, cfg.Texts.NotApprover) // the changes keep waiting
 	case isWord(cfg.Approval.Approve, t.question):
 		w.store.SetAsk(t.scope, nil)
 		w.answer(ctx, t, turnOpts{changes: ask.Changes, session: ask.SessionID})
@@ -33,6 +36,16 @@ func (w *Worker) handle(ctx context.Context, t task) {
 		w.store.SetAsk(t.scope, nil)
 		w.answer(ctx, t, turnOpts{note: cfg.Texts.Superseded})
 	}
+}
+
+// mayApprove reports whether sender may run or drop the waiting changes:
+// one of the chat's approvers when configured, otherwise the member whose
+// question proposed them. An approval stored without its asker is refused.
+func (w *Worker) mayApprove(a state.Ask, sender string) bool {
+	if approvers := w.Chat().Approvers; len(approvers) > 0 {
+		return slices.Contains(approvers, sender)
+	}
+	return a.Asker != "" && a.Asker == sender
 }
 
 // liveAsk returns the approval waiting in scope, dropping it once expired.
@@ -225,7 +238,7 @@ func (w *Worker) answerCard(t task, o turnOpts, res runner.Result, started time.
 	if len(cfg.Approval.Approve) == 0 {
 		b.WriteString("\n" + cfg.Texts.ApprovalOff)
 	} else {
-		w.store.SetAsk(t.scope, &state.Ask{Changes: changes, SessionID: res.SessionID, At: w.now()})
+		w.store.SetAsk(t.scope, &state.Ask{Changes: changes, SessionID: res.SessionID, At: w.now(), Asker: t.msg.SenderID})
 		reject := "-"
 		if len(cfg.Approval.Reject) > 0 {
 			reject = cfg.Approval.Reject[0]

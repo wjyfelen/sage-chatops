@@ -99,7 +99,7 @@ sequenceDiagram
         B->>L: read_recent (since cursor)
         L-->>B: new messages
     end
-    B->>B: keep: mentions the bot, asker allowed, not seen before
+    B->>B: keep: mentions the bot, asker or approver allowed, not seen before
     B->>L: react (Typing) on the question
     B->>L: read_before → context (last 20 min, max 12)
     B->>CL: guide (observe) + context + question, resume scope session
@@ -124,7 +124,7 @@ sequenceDiagram
     B->>CL: observe mode (read-only tools)
     CL-->>B: diagnosis + "[[needs-approval]] restart worker-2"
     B->>C: answer card + "Changes waiting for approval"
-    alt approve word in the same scope, within approval_ttl_sec
+    alt approve word from an approver, same scope, within approval_ttl_sec
         M->>B: @bot <approve word>
         B->>CL: act mode (act_tools), same session, run the listed change once
         CL-->>B: result
@@ -165,7 +165,7 @@ sequenceDiagram
  chat                       chatops-bot (one worker per chat)                 your machine
  ────                       ─────────────────────────────────                 ────────────
  @bot why is X failing? ──▶ poll (lark-cli, operator identity)
-                            ├─ drop: bots, duplicates, no mention, not an asker
+                            ├─ drop: bots, duplicates, no mention, not an asker or approver
                             ├─ abort word? stop the run of that scope
                             └─ queue ──▶ consumer (one run at a time)
                                          ├─ reaction on the question
@@ -339,12 +339,24 @@ answer with one line per change:
 ```
 
 The bot strips those lines, shows them under *Changes waiting for approval*
-and remembers them for this scope. An asker then replies with an approve word
-in the **same** scope; the changes run once in the **act** mode
+and remembers them for this scope. An approver then replies with an approve
+word in the **same** scope; the changes run once in the **act** mode
 (`claude.act_tools`, `claude.act_mode`) continuing the same session. A reject
 word, any other question in that scope, or `limits.approval_ttl_sec` drops
 them. Without approve words, proposed changes are shown but cannot be run.
 The marker is `approval.marker`.
+
+Who is an approver is set per chat with `chats[].approvers`:
+
+* **empty** (default): only the member whose question led to the proposal;
+* **set**: only the listed members — the asker is not included unless listed.
+  Use this when the people asking (product, operations) cannot judge the risk
+  of a change and an engineer or service owner must decide. Approvers are
+  admitted even when they are not in `askers`.
+
+An approve or reject word from anyone else is answered with `texts.not_approver`
+and the changes keep waiting. A waiting approval saved by an older version,
+which did not record its asker, is refused (fail-closed) until it expires.
 
 ---
 
@@ -369,7 +381,7 @@ Rules that apply everywhere:
 | Group | Purpose | Keys |
 |---|---|---|
 | `bots[]` | bot identities | `name`, `member_id`, `webhook`, `signing_key` |
-| `chats[]` | served groups | `name`, `group_id`, `bot`, `askers` (empty = anyone), `cwd`, `profile` |
+| `chats[]` | served groups | `name`, `group_id`, `bot`, `askers` (empty = anyone), `approvers` (empty = the asker), `cwd`, `profile` |
 | `claude` | how Claude Code starts | `exec`, `argv`, `env`, `home`, `model`, `cwd`, `add_dirs`, `mcp_file`, `observe_tools`, `act_tools`, `act_mode`, `guide_file`, `health_prompt`, `max_chars`, `profiles[]` (`name`, `home`, `exec`, `model`) |
 | `im` | chat adapter | `adapter`, `cli`, `ops` (per-operation argv), `lock_file`, `thread_link`, `reaction`, `keep_token_fresh`, `renew_ahead_sec`, `renew_check_sec`, `renew_retry_sec`, `alert_after_failures`, `alert_quiet_sec`, `webhook_timeout_sec` |
 | `limits` | timing and sizes | see the next section |
@@ -455,7 +467,7 @@ chatops-bot [-config FILE] COMMAND
 
 | Risk | What limits it | What remains |
 |---|---|---|
-| Anyone in the group can make Claude act in your working directory | observe mode by default; changes need an approve word from an asker in the same scope and run once; `chats[].askers` narrows who may ask | The guide is an instruction, not a sandbox, and `observe_tools` can be too broad (a generic shell tool defeats the purpose). Treat every MCP server and CLI reachable from the working directory as reachable by the group. |
+| Anyone in the group can make Claude act in your working directory | observe mode by default; changes need an approve word in the same scope from the member who asked, or from `chats[].approvers` when set, and run once; `chats[].askers` narrows who may ask | The guide is an instruction, not a sandbox, and `observe_tools` can be too broad (a generic shell tool defeats the purpose). Treat every MCP server and CLI reachable from the working directory as reachable by the group. |
 | Prompt injection through chat content | message text is escaped inside tagged blocks; context is marked as background | A model can still be persuaded by content it reads. Keep act tools narrow. |
 | Leaking credentials | webhooks and keys only via `env:`; secrets file and settings mode 600, data dir mode 700; logs show templates, not message bodies or webhook URLs | Anyone with your user account can read them. |
 | Your user token being refreshed by two processes at once | every `lark-cli` call from the daemon holds one cross-process lock; the optional shim queues your terminal and other agents behind the same lock | Tools that call the platform API without `lark-cli` are not covered. |

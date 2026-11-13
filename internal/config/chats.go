@@ -25,6 +25,7 @@ type Chat struct {
 	Webhook    string
 	SigningKey string
 	Askers     []string
+	Approvers  []string
 	Cwd        string
 	Launch     Launch
 }
@@ -41,7 +42,7 @@ func (c *Config) ResolvedChats() []Chat {
 }
 
 func (c *Config) resolve(i int, e ChatEntry) Chat {
-	ch := Chat{Index: i, Name: e.Name, GroupID: e.GroupID, Askers: e.Askers, Cwd: c.Claude.Cwd}
+	ch := Chat{Index: i, Name: e.Name, GroupID: e.GroupID, Askers: e.Askers, Approvers: e.Approvers, Cwd: c.Claude.Cwd}
 	if e.Cwd != "" {
 		ch.Cwd = ExpandHome(e.Cwd)
 	}

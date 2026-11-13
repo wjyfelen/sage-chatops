@@ -20,7 +20,7 @@ const sample = `{
   ],
   "chats": [
     {"name": "one", "group_id": "g1", "bot": "b1"}, // first chat
-    {"name": "two", "group_id": "g2", "bot": "b2", "cwd": "/tmp/other", "askers": ["m-a"], "profile": "alt"},
+    {"name": "two", "group_id": "g2", "bot": "b2", "cwd": "/tmp/other", "askers": ["m-a"], "approvers": ["m-dev"], "profile": "alt"},
   ],
   "claude": {"cwd": "/tmp/wd", "home": "/h", "model": "base-model",
     "profiles": [{"name": "alt", "home": "/h2", "model": "alt-model"}, {"name": "bare"}]},
@@ -39,7 +39,7 @@ func TestParseResolvesChats(t *testing.T) {
 	one, two := chs[0], chs[1]
 	tu.Mustf(t, one.Webhook == "https://hook.invalid/1" && one.MemberID == "m-bot" && one.Cwd == "/tmp/wd", "one: %+v", one)
 	tu.Mustf(t, one.Launch == Launch{Home: "/h", Exec: "claude", Model: "base-model"}, "one launch: %+v", one.Launch)
-	tu.Mustf(t, two.SigningKey == "k3y" && two.Cwd == "/tmp/other" && two.Askers[0] == "m-a", "two: %+v", two)
+	tu.Mustf(t, two.SigningKey == "k3y" && two.Cwd == "/tmp/other" && two.Askers[0] == "m-a" && two.Approvers[0] == "m-dev", "two: %+v", two)
 	tu.Mustf(t, two.Launch == Launch{Profile: "alt", Home: "/h2", Exec: "claude", Model: "alt-model"}, "two launch: %+v", two.Launch)
 	bare, ok := c.LaunchFor("bare")
 	tu.Must(t, ok && bare.Home == "/h" && bare.Model == "base-model", "empty profile fields fall back")
@@ -74,8 +74,8 @@ func TestFromEnv(t *testing.T) {
 }
 
 func TestValidate(t *testing.T) {
-	_, err := Parse([]byte(`{"bots":[{}],"chats":[{"bot":"ghost","profile":"p"}],"outbound":{"on_error":"maybe"}}`))
-	for _, want := range []string{"bots[0]: name", "member_id", "webhook", "chats[0]: name", "group_id", `bot "ghost"`, "cwd is required", `profile "p"`, "on_error"} {
+	_, err := Parse([]byte(`{"bots":[{}],"chats":[{"bot":"ghost","profile":"p","approvers":["m-ok"," "]}],"outbound":{"on_error":"maybe"}}`))
+	for _, want := range []string{"bots[0]: name", "member_id", "webhook", "chats[0]: name", "group_id", `bot "ghost"`, "cwd is required", `profile "p"`, "on_error", "chats[0].approvers[1]: empty member id"} {
 		tu.Mustf(t, err != nil && strings.Contains(err.Error(), want), "missing %q in %v", want, err)
 	}
 	_, err = Parse([]byte(`{"log":{"level":"info"}}`))

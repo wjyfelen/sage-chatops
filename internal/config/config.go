@@ -57,8 +57,12 @@ type ChatEntry struct {
 	GroupID string   `json:"group_id"`
 	Bot     string   `json:"bot"`
 	Askers  []string `json:"askers"`
-	Cwd     string   `json:"cwd"`
-	Profile string   `json:"profile"`
+	// Approvers may run or drop changes Claude proposed in this chat. Empty:
+	// only the member whose question led to the proposal. Approvers are also
+	// admitted when askers is set, so their approval words reach the bot.
+	Approvers []string `json:"approvers"`
+	Cwd       string   `json:"cwd"`
+	Profile   string   `json:"profile"`
 }
 
 // Claude describes how the headless Claude Code process is started.
@@ -307,8 +311,21 @@ func (c *Config) checkChats() []error {
 		if ch.Cwd == "" && c.Claude.Cwd == "" {
 			errs = append(errs, fmt.Errorf("%s: cwd is required (here or in claude.cwd)", at))
 		}
+		errs = append(errs, checkApprovers(at, ch.Approvers)...)
 		if ch.Profile != "" && !profiles[ch.Profile] {
 			errs = append(errs, fmt.Errorf("%s: profile %q is not defined in claude.profiles", at, ch.Profile))
+		}
+	}
+	return errs
+}
+
+// checkApprovers rejects blank member ids: a blank entry would never match a
+// sender, so it would silently leave the chat without its intended approver.
+func checkApprovers(at string, ids []string) []error {
+	var errs []error
+	for j, id := range ids {
+		if strings.TrimSpace(id) == "" {
+			errs = append(errs, fmt.Errorf("%s.approvers[%d]: empty member id", at, j))
 		}
 	}
 	return errs

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	tu "github.com/wjyfelen/claude-chatops-bot/internal/testutil"
+	tu "github.com/wjyfelen/sage-chatops/internal/testutil"
 )
 
 func TestRotatingFile(t *testing.T) {

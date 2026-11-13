@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/config"
-	"github.com/wjyfelen/claude-chatops-bot/internal/execx"
-	tu "github.com/wjyfelen/claude-chatops-bot/internal/testutil"
+	"github.com/wjyfelen/sage-chatops/internal/config"
+	"github.com/wjyfelen/sage-chatops/internal/execx"
+	tu "github.com/wjyfelen/sage-chatops/internal/testutil"
 )
 
 const okStream = `{"type":"system","subtype":"init","session_id":"s-1"}

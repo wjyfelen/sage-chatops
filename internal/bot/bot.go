@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/config"
-	"github.com/wjyfelen/claude-chatops-bot/internal/filter"
-	"github.com/wjyfelen/claude-chatops-bot/internal/im"
-	"github.com/wjyfelen/claude-chatops-bot/internal/runner"
-	"github.com/wjyfelen/claude-chatops-bot/internal/state"
+	"github.com/wjyfelen/sage-chatops/internal/config"
+	"github.com/wjyfelen/sage-chatops/internal/filter"
+	"github.com/wjyfelen/sage-chatops/internal/im"
+	"github.com/wjyfelen/sage-chatops/internal/runner"
+	"github.com/wjyfelen/sage-chatops/internal/state"
 )
 
 // Claude runs one headless Claude Code invocation.

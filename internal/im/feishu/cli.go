@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/execx"
-	"github.com/wjyfelen/claude-chatops-bot/internal/flock"
+	"github.com/wjyfelen/sage-chatops/internal/execx"
+	"github.com/wjyfelen/sage-chatops/internal/flock"
 )
 
 // CLIError is a failed lark-cli call. Args is the unexpanded template, so
@@ -40,7 +40,7 @@ type CLI struct {
 }
 
 // GuardHeldEnv tells the lark-cli shim that its caller already holds the lock.
-const GuardHeldEnv = "CHATOPS_GUARD_HELD=1"
+const GuardHeldEnv = "SAGE_CHATOPS_GUARD_HELD=1"
 
 func (c *CLI) run(ctx context.Context, tpl []string, dir string, args ...string) ([]byte, error) {
 	if c.Lock != nil {

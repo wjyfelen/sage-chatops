@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/jsonc"
-	"github.com/wjyfelen/claude-chatops-bot/internal/state"
+	"github.com/wjyfelen/sage-chatops/internal/jsonc"
+	"github.com/wjyfelen/sage-chatops/internal/state"
 )
 
 // Launch is the effective way to start Claude Code for one chat.

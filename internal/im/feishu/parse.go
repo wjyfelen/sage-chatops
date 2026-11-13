@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/im"
+	"github.com/wjyfelen/sage-chatops/internal/im"
 )
 
 // flexString accepts a JSON string, number, or an object carrying an id

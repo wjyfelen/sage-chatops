@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/config"
-	"github.com/wjyfelen/claude-chatops-bot/internal/im"
+	"github.com/wjyfelen/sage-chatops/internal/config"
+	"github.com/wjyfelen/sage-chatops/internal/im"
 )
 
 // probeResult is a cached health check of one launch setup.

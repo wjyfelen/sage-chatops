@@ -15,16 +15,16 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/bot"
-	"github.com/wjyfelen/claude-chatops-bot/internal/config"
-	"github.com/wjyfelen/claude-chatops-bot/internal/execx"
-	"github.com/wjyfelen/claude-chatops-bot/internal/filter"
-	"github.com/wjyfelen/claude-chatops-bot/internal/flock"
-	"github.com/wjyfelen/claude-chatops-bot/internal/im"
-	"github.com/wjyfelen/claude-chatops-bot/internal/im/feishu"
-	"github.com/wjyfelen/claude-chatops-bot/internal/logx"
-	"github.com/wjyfelen/claude-chatops-bot/internal/runner"
-	"github.com/wjyfelen/claude-chatops-bot/internal/tmpl"
+	"github.com/wjyfelen/sage-chatops/internal/bot"
+	"github.com/wjyfelen/sage-chatops/internal/config"
+	"github.com/wjyfelen/sage-chatops/internal/execx"
+	"github.com/wjyfelen/sage-chatops/internal/filter"
+	"github.com/wjyfelen/sage-chatops/internal/flock"
+	"github.com/wjyfelen/sage-chatops/internal/im"
+	"github.com/wjyfelen/sage-chatops/internal/im/feishu"
+	"github.com/wjyfelen/sage-chatops/internal/logx"
+	"github.com/wjyfelen/sage-chatops/internal/runner"
+	"github.com/wjyfelen/sage-chatops/internal/tmpl"
 )
 
 // Version is set at build time: -ldflags "-X .../internal/app.Version=v1.2.3".
@@ -34,10 +34,10 @@ var Version = "dev"
 // (EX_TEMPFAIL from sysexits.h: the service manager should retry later).
 const ExitStartup = 75
 
-const help = `chatops-bot answers @-mentions in team chats with a local Claude Code.
+const help = `sage-chatops answers @-mentions in team chats with a local Claude Code.
 
 Usage:
-  chatops-bot [-config FILE] COMMAND [ARGS]
+  sage-chatops [-config FILE] COMMAND [ARGS]
 
 Commands:
   run              serve every configured chat (the default)
@@ -52,12 +52,12 @@ Commands:
   version          print the build version
 
 run, doctor, status, forget and ids first load the secrets file
-(install.env_file, or $CHATOPS_BOT_ENV_FILE) when it exists.
+(install.env_file, or $SAGE_CHATOPS_ENV_FILE) when it exists.
 `
 
 // Main runs the command line and returns the exit code.
 func Main(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("chatops-bot", flag.ContinueOnError)
+	fs := flag.NewFlagSet("sage-chatops", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	file := fs.String("config", config.DefaultPath(), "settings file (or $"+config.EnvPath+")")
 	fs.Usage = func() { fmt.Fprint(stderr, help) }
@@ -94,7 +94,7 @@ func withSettings(file, cmd string, rest []string, stdout, stderr io.Writer) int
 	if err != nil {
 		fmt.Fprintln(stderr, "settings:", err)
 		if errors.Is(err, config.ErrEmpty) || errors.Is(err, os.ErrNotExist) {
-			fmt.Fprintf(stderr, "hint: copy config.example.jsonc to %s and fill it in, or run `chatops-bot install`\n", file)
+			fmt.Fprintf(stderr, "hint: copy config.example.jsonc to %s and fill it in, or run `sage-chatops install`\n", file)
 		}
 		return 1
 	}

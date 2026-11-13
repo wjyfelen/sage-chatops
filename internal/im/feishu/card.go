@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/im"
+	"github.com/wjyfelen/sage-chatops/internal/im"
 )
 
 // Size budget of one card payload. Main-chat cards are posted through the

@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/config"
-	"github.com/wjyfelen/claude-chatops-bot/internal/filter"
-	"github.com/wjyfelen/claude-chatops-bot/internal/im"
-	"github.com/wjyfelen/claude-chatops-bot/internal/runner"
-	"github.com/wjyfelen/claude-chatops-bot/internal/state"
-	tu "github.com/wjyfelen/claude-chatops-bot/internal/testutil"
+	"github.com/wjyfelen/sage-chatops/internal/config"
+	"github.com/wjyfelen/sage-chatops/internal/filter"
+	"github.com/wjyfelen/sage-chatops/internal/im"
+	"github.com/wjyfelen/sage-chatops/internal/runner"
+	"github.com/wjyfelen/sage-chatops/internal/state"
+	tu "github.com/wjyfelen/sage-chatops/internal/testutil"
 )
 
 func TestPollSkipsBotsAndMovesCursor(t *testing.T) {

@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	chatopsbot "github.com/wjyfelen/claude-chatops-bot"
-	"github.com/wjyfelen/claude-chatops-bot/internal/config"
-	"github.com/wjyfelen/claude-chatops-bot/internal/im"
-	"github.com/wjyfelen/claude-chatops-bot/internal/install"
-	"github.com/wjyfelen/claude-chatops-bot/internal/logx"
+	sagechatops "github.com/wjyfelen/sage-chatops"
+	"github.com/wjyfelen/sage-chatops/internal/config"
+	"github.com/wjyfelen/sage-chatops/internal/im"
+	"github.com/wjyfelen/sage-chatops/internal/install"
+	"github.com/wjyfelen/sage-chatops/internal/logx"
 )
 
 // Start is the program entry point. Started under the name lark-cli (the
@@ -41,7 +41,7 @@ func ShimMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		si, err = install.ReadShimInfo(exe)
 	}
 	if err != nil {
-		fmt.Fprintln(stderr, "lark-cli shim:", err, "(run `chatops-bot install --shim` again)")
+		fmt.Fprintln(stderr, "lark-cli shim:", err, "(run `sage-chatops install --shim` again)")
 		return 127
 	}
 	return Guard(si.Config, si.Target, args, stdin, stdout, stderr)
@@ -49,7 +49,7 @@ func ShimMain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 // hostFor is replaced in tests so no service manager is ever called.
 var hostFor = func(out io.Writer) (install.Host, error) {
-	return install.CurrentHost(runtime.GOOS, out, chatopsbot.ExampleConfig)
+	return install.CurrentHost(runtime.GOOS, out, sagechatops.ExampleConfig)
 }
 
 // Setup runs `install` or `uninstall` with their flags.
@@ -102,7 +102,7 @@ func IDs(file string, args []string, stdout, stderr io.Writer) int {
 		n = v
 	}
 	if len(args) < 1 || len(args) > 2 {
-		fmt.Fprintf(stderr, "usage: chatops-bot ids GROUP_ID [COUNT 1-%d]\n", idsMax)
+		fmt.Fprintf(stderr, "usage: sage-chatops ids GROUP_ID [COUNT 1-%d]\n", idsMax)
 		return 2
 	}
 	cfg, err := config.LoadLoose(file)

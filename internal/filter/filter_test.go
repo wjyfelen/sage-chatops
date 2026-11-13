@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/execx"
-	tu "github.com/wjyfelen/claude-chatops-bot/internal/testutil"
+	"github.com/wjyfelen/sage-chatops/internal/execx"
+	tu "github.com/wjyfelen/sage-chatops/internal/testutil"
 )
 
 func discard() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }

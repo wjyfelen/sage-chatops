@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/im"
+	"github.com/wjyfelen/sage-chatops/internal/im"
 )
 
 // expiryOf finds the access-token expiry in the user block of "auth status".

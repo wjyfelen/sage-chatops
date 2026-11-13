@@ -15,7 +15,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/im"
+	"github.com/wjyfelen/sage-chatops/internal/im"
 )
 
 // Doer is the subset of *http.Client used by the webhook sender.

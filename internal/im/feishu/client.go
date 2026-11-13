@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/im"
-	"github.com/wjyfelen/claude-chatops-bot/internal/tmpl"
+	"github.com/wjyfelen/sage-chatops/internal/im"
+	"github.com/wjyfelen/sage-chatops/internal/tmpl"
 )
 
 // Client implements im.Reader, im.Actor and im.Auth on top of lark-cli. The

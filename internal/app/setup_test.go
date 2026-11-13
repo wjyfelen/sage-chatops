@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/config"
-	"github.com/wjyfelen/claude-chatops-bot/internal/im"
-	"github.com/wjyfelen/claude-chatops-bot/internal/install"
-	tu "github.com/wjyfelen/claude-chatops-bot/internal/testutil"
+	"github.com/wjyfelen/sage-chatops/internal/config"
+	"github.com/wjyfelen/sage-chatops/internal/im"
+	"github.com/wjyfelen/sage-chatops/internal/install"
+	tu "github.com/wjyfelen/sage-chatops/internal/testutil"
 )
 
 // settingsWithEnvHook writes settings whose webhook is an env: reference and
@@ -62,7 +62,7 @@ func TestSettingsHints(t *testing.T) {
 	for _, body := range []string{"", "{}"} {
 		_ = os.WriteFile(empty, []byte(body), 0o600)
 		code, _, errOut := cli("-config", empty, "doctor")
-		tu.Mustf(t, code == 1 && strings.Contains(errOut, "config.example.jsonc") && strings.Contains(errOut, "chatops-bot install"), "hint for %q: %s", body, errOut)
+		tu.Mustf(t, code == 1 && strings.Contains(errOut, "config.example.jsonc") && strings.Contains(errOut, "sage-chatops install"), "hint for %q: %s", body, errOut)
 	}
 	code, _, errOut := cli("-config", filepath.Join(s.dir, "missing.jsonc"), "status")
 	tu.Mustf(t, code == 1 && strings.Contains(errOut, "hint:"), "hint for a missing file: %s", errOut)
@@ -121,7 +121,7 @@ func TestIDs(t *testing.T) {
 }
 
 func fakeHost(t *testing.T, goos string, calls *[]string) func(io.Writer) (install.Host, error) {
-	exe := filepath.Join(t.TempDir(), "chatops-bot-build")
+	exe := filepath.Join(t.TempDir(), "sage-chatops-build")
 	_ = os.WriteFile(exe, []byte("binary"), 0o755)
 	return func(out io.Writer) (install.Host, error) {
 		return install.Host{GOOS: goos, UID: 501, PATH: "", Exe: exe, Out: out, Example: []byte("{}"),
@@ -146,7 +146,7 @@ func TestSetupCommands(t *testing.T) {
 	code, out, _ = cli("-config", settings, "install", "--no-service", "--bin", filepath.Join(s.dir, "bin"))
 	tu.Mustf(t, code == 0 && strings.Contains(out, "✓ install the binary"), "install: %s", out)
 	code, out, _ = cli("-config", settings, "uninstall", "--bin", filepath.Join(s.dir, "bin"))
-	tu.Mustf(t, code == 0 && strings.Contains(out, "✓ remove "+filepath.Join(s.dir, "bin", "chatops-bot")), "uninstall: %s", out)
+	tu.Mustf(t, code == 0 && strings.Contains(out, "✓ remove "+filepath.Join(s.dir, "bin", "sage-chatops")), "uninstall: %s", out)
 	code, _, _ = cli("-config", settings, "install", "--frobnicate")
 	tu.Must(t, code == 2, "bad flag")
 	code, _, _ = cli("-config", settings, "uninstall", "extra")
@@ -179,7 +179,7 @@ func TestStartAsShim(t *testing.T) {
 	real := filepath.Join(s.dir, "real-cli")
 	script(t, real, `echo "real:$*"`)
 	var o, e bytes.Buffer
-	tu.Must(t, Start("/x/chatops-bot", []string{"version"}, nil, &o, &e) == 0, "normal start")
+	tu.Must(t, Start("/x/sage-chatops", []string{"version"}, nil, &o, &e) == 0, "normal start")
 	code := Start("/somewhere/lark-cli", []string{"a"}, nil, &o, &e)
 	tu.Mustf(t, code == 127 && strings.Contains(e.String(), "install --shim"), "no shim record: %s", e.String())
 	exe, _ := os.Executable()

@@ -237,9 +237,9 @@ key 属于密钥）。根据官方页面（developer.work.weixin.qq.com，文档
    可执行文件（按操作输出预置 JSON，并报告已登录身份），`bots[].webhook` 指向本地
    接收端，例如 `http://127.0.0.1:<port>/hook`（测试里用 `httptest` 服务，或任意
    本地小 HTTP 监听），`claude.exec` 指向真实或假的 `claude`。
-2. `chatops-bot -config <file> doctor` 检查配置、已登录身份（`Auth.Identity`）、
+2. `sage-chatops -config <file> doctor` 检查配置、已登录身份（`Auth.Identity`）、
    每个群的 Claude Code、webhook 主机的 TCP 可达性（不发任何消息）和工作目录。
-3. `chatops-bot -config <file> ids <group_id>` 走一遍 `Reader.Earlier`。
-4. `chatops-bot -config <file> run`，然后让假 IM 返回一条 @ 了 `bots[].member_id`
+3. `sage-chatops -config <file> ids <group_id>` 走一遍 `Reader.Earlier`。
+4. `sage-chatops -config <file> run`，然后让假 IM 返回一条 @ 了 `bots[].member_id`
    的消息；本地接收端应收到答案卡片，假 IM 应看到 `react` 调用。
    `internal/app/app_test.go` 把这一模式自动化了。

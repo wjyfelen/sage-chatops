@@ -12,10 +12,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/bot"
-	"github.com/wjyfelen/claude-chatops-bot/internal/config"
-	"github.com/wjyfelen/claude-chatops-bot/internal/flock"
-	"github.com/wjyfelen/claude-chatops-bot/internal/state"
+	"github.com/wjyfelen/sage-chatops/internal/bot"
+	"github.com/wjyfelen/sage-chatops/internal/config"
+	"github.com/wjyfelen/sage-chatops/internal/flock"
+	"github.com/wjyfelen/sage-chatops/internal/state"
 )
 
 // probe is one doctor check: what was checked, the error, and what to do.
@@ -45,7 +45,7 @@ func Doctor(ctx context.Context, cfg *config.Config, w *Wiring, out io.Writer) i
 		)
 	}
 	failed := 0
-	fmt.Fprintln(out, "chatops-bot doctor")
+	fmt.Fprintln(out, "sage-chatops doctor")
 	for _, c := range checks {
 		if c.err == nil {
 			fmt.Fprintf(out, "  ✓ %s\n", c.what)
@@ -145,7 +145,7 @@ func Status(cfg *config.Config, out io.Writer) int {
 // daemon first, or restart it afterwards.
 func Forget(cfg *config.Config, args []string, out, errOut io.Writer) int {
 	if len(args) != 1 {
-		fmt.Fprintln(errOut, "usage: chatops-bot forget CHAT")
+		fmt.Fprintln(errOut, "usage: sage-chatops forget CHAT")
 		return 2
 	}
 	for _, ch := range cfg.ResolvedChats() {
@@ -170,16 +170,16 @@ func Forget(cfg *config.Config, args []string, out, errOut io.Writer) int {
 
 // Environment of the lark-cli shim.
 const (
-	envGuardTarget = "CHATOPS_GUARD_TARGET"
-	envGuardHeld   = "CHATOPS_GUARD_HELD"
-	fallbackLock   = "~/.local/state/claude-chatops-bot/im-cli.lock"
+	envGuardTarget = "SAGE_CHATOPS_GUARD_TARGET"
+	envGuardHeld   = "SAGE_CHATOPS_GUARD_HELD"
+	fallbackLock   = "~/.local/state/sage-chatops/im-cli.lock"
 )
 
 // Guard runs the real lark-cli while holding the daemon's lock. The optional
 // shim installed ahead of lark-cli on PATH calls it, so terminals and other
 // agents queue behind the daemon instead of racing it on token refresh.
 // target, when not empty, is the real lark-cli (the shim passes it); else it
-// comes from $CHATOPS_GUARD_TARGET or an absolute im.cli. Each lock and
+// comes from $SAGE_CHATOPS_GUARD_TARGET or an absolute im.cli. Each lock and
 // unlock is appended to <data_dir>/logs/cli-guard.log.
 func Guard(file, target string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	target, lockPath, logPath := guardPaths(file, target)

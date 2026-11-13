@@ -12,7 +12,7 @@ import (
 const ShimName = "lark-cli"
 
 // The shim is a symbolic link named lark-cli that points at the installed
-// chatops-bot binary; started under that name, the binary acts as
+// sage-chatops binary; started under that name, the binary acts as
 // `cli-guard`. Where the real lark-cli lives and which settings file to use
 // are recorded next to the binary (ShimInfoPath), so no script is involved.
 
@@ -95,7 +95,7 @@ func checkSlot(shim, real string) error {
 			"Move the real binary out of %s (for example to ~/.local/lib/lark-cli/), then run install again with "+
 			"--shim --real-cli <its new path>; or use --shim-dir with a directory that comes earlier in PATH", shim, filepath.Dir(shim))
 	}
-	return fmt.Errorf("%s exists and was not written by chatops-bot; refusing to overwrite it. "+
+	return fmt.Errorf("%s exists and was not written by sage-chatops; refusing to overwrite it. "+
 		"Remove it yourself or choose another --shim-dir", shim)
 }
 
@@ -108,7 +108,7 @@ func checkReal(real string) error {
 		return fmt.Errorf("real lark-cli %s is not an executable file", real)
 	}
 	if resolved, err := filepath.EvalSymlinks(real); err == nil && filepath.Base(resolved) == BinaryName {
-		return fmt.Errorf("%s is a chatops-bot shim, not the real lark-cli", real)
+		return fmt.Errorf("%s is a sage-chatops shim, not the real lark-cli", real)
 	}
 	return nil
 }
@@ -150,7 +150,7 @@ func linkShim(shim, real, binary string) error {
 	if err := os.MkdirAll(filepath.Dir(shim), 0o755); err != nil {
 		return err
 	}
-	tmp := shim + ".chatops-bot-new"
+	tmp := shim + ".sage-chatops-new"
 	_ = os.Remove(tmp)
 	if err := os.Symlink(binary, tmp); err != nil {
 		return err

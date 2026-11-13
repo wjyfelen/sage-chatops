@@ -10,8 +10,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/execx"
-	"github.com/wjyfelen/claude-chatops-bot/internal/tmpl"
+	"github.com/wjyfelen/sage-chatops/internal/execx"
+	"github.com/wjyfelen/sage-chatops/internal/tmpl"
 )
 
 // Action is a filter verdict.

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/im"
+	"github.com/wjyfelen/sage-chatops/internal/im"
 )
 
 // context picks the background messages for a question.

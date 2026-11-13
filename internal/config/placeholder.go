@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/jsonc"
+	"github.com/wjyfelen/sage-chatops/internal/jsonc"
 )
 
 // ErrEmpty is returned for a settings file that is blank or only "{}".

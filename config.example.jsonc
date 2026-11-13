@@ -1,7 +1,7 @@
-// Settings for claude-chatops-bot — a template, not a working configuration.
+// Settings for sage-chatops — a template, not a working configuration.
 //
-// Copy it OUTSIDE this repository, e.g. to ~/.config/claude-chatops-bot/config.jsonc
-// (or point -config / $CHATOPS_BOT_CONFIG at it), and never commit the filled-in copy.
+// Copy it OUTSIDE this repository, e.g. to ~/.config/sage-chatops/config.jsonc
+// (or point -config / $SAGE_CHATOPS_CONFIG at it), and never commit the filled-in copy.
 //
 // Format: JSON with // and /* */ comments and trailing commas.
 // Values in <angle brackets> are placeholders you must replace; empty values are
@@ -17,7 +17,7 @@
     {
       "name": "<bot-name>",               // any label; chats refer to it
       // Member id of the bot inside the chat: @-mention the bot in the group once, then run
-      // `chatops-bot ids <group-chat-id>` and take the id printed next to the bot's name.
+      // `sage-chatops ids <group-chat-id>` and take the id printed next to the bot's name.
       "member_id": "<bot-member-id>",
       // Incoming webhook of the bot (group settings → bots). Treat it as a secret:
       // prefer "env:VARIABLE" and keep the value in the env file.
@@ -32,7 +32,7 @@
       "name": "<chat-name>",              // label used in logs, state files and `forget`
       "group_id": "<group-chat-id>",      // id of the group chat as the IM CLI reports it
       "bot": "<bot-name>",                // which entry of "bots" answers here
-      "askers": [],                       // member ids allowed to ask (`chatops-bot ids` lists senders); empty = anyone
+      "askers": [],                       // member ids allowed to ask (`sage-chatops ids` lists senders); empty = anyone
       "approvers": [],                    // member ids allowed to run or drop proposed changes; empty = only the member
                                           // who asked. Approvers are admitted even when not in askers.
       "cwd": "",                          // working directory for this chat; empty = claude.cwd
@@ -198,15 +198,15 @@
 
   "log": { "level": "info", "max_mb": 20, "keep": 3 },
 
-  "data_dir": "~/.local/state/claude-chatops-bot", // state, logs, downloaded images (mode 700)
+  "data_dir": "~/.local/state/sage-chatops", // state, logs, downloaded images (mode 700)
 
-  // ── Defaults of `chatops-bot install` (its flags win) ────────────────────────
+  // ── Defaults of `sage-chatops install` (its flags win) ────────────────────────
   "install": {
-    "label": "claude-chatops-bot",        // service name
+    "label": "sage-chatops",        // service name
     "bin_dir": "~/.local/bin",
     "shim_dir": "~/.local/bin",           // where the optional lark-cli shim goes (must lead PATH)
     // KEY=VALUE file behind "env:KEY" values. run, doctor, status, forget and ids load it
-    // when it exists ($CHATOPS_BOT_ENV_FILE overrides this path; variables already set win).
-    "env_file": "~/.config/claude-chatops-bot/secrets.env",
+    // when it exists ($SAGE_CHATOPS_ENV_FILE overrides this path; variables already set win).
+    "env_file": "~/.config/sage-chatops/secrets.env",
   },
 }

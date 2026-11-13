@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/tmpl"
+	"github.com/wjyfelen/sage-chatops/internal/tmpl"
 )
 
 // ClaudeVars are the placeholders accepted in claude.argv and claude.env.

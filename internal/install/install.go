@@ -1,4 +1,4 @@
-// Package install registers chatops-bot as a per-user service (launchd on
+// Package install registers sage-chatops as a per-user service (launchd on
 // macOS, systemd --user on Linux) and can put a lark-cli shim in front of the
 // real lark-cli. Every change is collected into a plan before anything is
 // touched, so a dry run prints exactly what a real run would do, and checks
@@ -15,14 +15,14 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/config"
+	"github.com/wjyfelen/sage-chatops/internal/config"
 )
 
 //go:embed templates/*.tmpl
 var templateFS embed.FS
 
 // BinaryName is the file name of the installed binary.
-const BinaryName = "chatops-bot"
+const BinaryName = "sage-chatops"
 
 // Options are the command-line choices. Empty values fall back to the
 // "install" and "data_dir" keys of the settings file, then to the defaults.
@@ -161,7 +161,7 @@ func Install(opts Options, h Host) error {
 		return err
 	}
 	p.note("next: fill in %s and %s, then run `%s -config %s doctor`", o.Settings, o.EnvFile, o.binary(), o.Settings)
-	return p.execute("chatops-bot install", o.DryRun, h.Out)
+	return p.execute("sage-chatops install", o.DryRun, h.Out)
 }
 
 func planBinary(p *plan, o Options, h Host) {

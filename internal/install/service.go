@@ -10,7 +10,7 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/config"
+	"github.com/wjyfelen/sage-chatops/internal/config"
 )
 
 // unitData fills the service templates.
@@ -155,7 +155,7 @@ func Uninstall(opts Options, h Host) error {
 	if IsShim(shim) {
 		p.add("remove the lark-cli shim "+shim, func() error { return os.Remove(shim) })
 	} else if exists(shim) {
-		p.note("left %s alone: it is not a chatops-bot shim", shim)
+		p.note("left %s alone: it is not a sage-chatops shim", shim)
 	}
 	for _, f := range []string{ShimInfoPath(o.binary()), o.binary()} {
 		if exists(f) {
@@ -163,5 +163,5 @@ func Uninstall(opts Options, h Host) error {
 		}
 	}
 	p.note("settings, secrets and %s were kept", o.DataDir)
-	return p.execute("chatops-bot uninstall", o.DryRun, h.Out)
+	return p.execute("sage-chatops uninstall", o.DryRun, h.Out)
 }

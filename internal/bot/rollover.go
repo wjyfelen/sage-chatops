@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/config"
-	"github.com/wjyfelen/claude-chatops-bot/internal/runner"
-	"github.com/wjyfelen/claude-chatops-bot/internal/state"
+	"github.com/wjyfelen/sage-chatops/internal/config"
+	"github.com/wjyfelen/sage-chatops/internal/runner"
+	"github.com/wjyfelen/sage-chatops/internal/state"
 )
 
 // handoverRequest asks a session that is about to be retired for a note the

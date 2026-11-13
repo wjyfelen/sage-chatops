@@ -1,4 +1,4 @@
-# claude-chatops-bot
+# sage-chatops
 
 **English** | [简体中文](README.zh-CN.md)
 
@@ -19,7 +19,7 @@ webhook**.
 **Platforms:** Feishu / Lark is built in. For DingTalk, WeCom and other
 platforms, see [Other IM platforms](#other-im-platforms).
 
-> Module path: `github.com/wjyfelen/claude-chatops-bot`. Forks should change it in `go.mod` and the import paths.
+> Module path: `github.com/wjyfelen/sage-chatops`. Forks should change it in `go.mod` and the import paths.
 
 ---
 
@@ -51,7 +51,7 @@ flowchart LR
     end
 
     subgraph Host["Your machine"]
-        subgraph Bot["chatops-bot (Go, one binary)"]
+        subgraph Bot["sage-chatops (Go, one binary)"]
             POLL["poller<br/>per chat"]
             Q["queue"]
             W["worker<br/>one run per scope"]
@@ -91,7 +91,7 @@ sequenceDiagram
     actor M as Member
     participant C as Group chat
     participant L as lark-cli
-    participant B as chatops-bot
+    participant B as sage-chatops
     participant CL as claude --print
     participant W as Webhook
     M->>C: @bot why did last night's job fail?
@@ -117,7 +117,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor M as Member
-    participant B as chatops-bot
+    participant B as sage-chatops
     participant CL as claude --print
     participant C as Group chat
     M->>B: @bot the worker is stuck, can you restart it?
@@ -141,7 +141,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor M as Member
-    participant B as chatops-bot
+    participant B as sage-chatops
     participant L as lark-cli
     participant CL as claude --print
     participant W as Webhook
@@ -162,8 +162,8 @@ sequenceDiagram
 ### Step by step
 
 ```
- chat                       chatops-bot (one worker per chat)                 your machine
- ────                       ─────────────────────────────────                 ────────────
+ chat                       sage-chatops (one worker per chat)                your machine
+ ────                       ──────────────────────────────────                ────────────
  @bot why is X failing? ──▶ poll (lark-cli, operator identity)
                             ├─ drop: bots, duplicates, no mention, not an asker or approver
                             ├─ abort word? stop the run of that scope
@@ -257,24 +257,24 @@ messages as you).
    `~/.local/bin`, writes the settings template, creates an empty secrets
    file and registers a user service (launchd or `systemd --user`):
    ```sh
-   go build -o ./chatops-bot ./cmd/chatops-bot
-   ./chatops-bot install --dry-run     # print the plan, change nothing
-   ./chatops-bot install               # --shim also queues lark-cli calls; --no-service skips the service
+   go build -o ./sage-chatops ./cmd/sage-chatops
+   ./sage-chatops install --dry-run     # print the plan, change nothing
+   ./sage-chatops install               # --shim also queues lark-cli calls; --no-service skips the service
    ```
    Settings and secrets files that already exist are never overwritten.
 2. **Keep your real settings out of the repository.** The template lands in
-   `~/.config/claude-chatops-bot/config.jsonc`; edit that copy (or any file
+   `~/.config/sage-chatops/config.jsonc`; edit that copy (or any file
    outside the repo, passed with `-config`) and never commit it. The template
    contains only `<placeholders>` and neutral defaults, and the bot refuses to
    start while any `<placeholder>` is left, naming each key that still has one.
 3. **Bot and chat ids.** Add a custom bot to the group and put its webhook in
    the secrets file; the settings refer to it by name:
    ```sh
-   echo 'CHATOPS_WEBHOOK_TEAM=<webhook URL>' >> ~/.config/claude-chatops-bot/secrets.env
-   # settings: "bots": [{"name": "team", "member_id": "<…>", "webhook": "env:CHATOPS_WEBHOOK_TEAM"}]
+   echo 'SAGE_WEBHOOK_TEAM=<webhook URL>' >> ~/.config/sage-chatops/secrets.env
+   # settings: "bots": [{"name": "team", "member_id": "<…>", "webhook": "env:SAGE_WEBHOOK_TEAM"}]
    ```
    For `member_id`, @-mention the bot in the group once and run
-   `chatops-bot ids <group_id>`: it lists the latest messages with sender ids
+   `sage-chatops ids <group_id>`: it lists the latest messages with sender ids
    and the id of everyone mentioned. The same output gives the ids for
    `chats[].askers`. `group_id` is the chat id as `lark-cli` reports it.
 4. **Claude home (optional).** To keep the bot's sessions apart from yours,
@@ -290,21 +290,21 @@ messages as you).
    `run` all read the secrets file named by `install.env_file` themselves, so
    nothing has to be exported first:
    ```sh
-   chatops-bot doctor
-   launchctl kickstart -k gui/$(id -u)/claude-chatops-bot   # macOS
-   systemctl --user restart claude-chatops-bot               # Linux
+   sage-chatops doctor
+   launchctl kickstart -k gui/$(id -u)/sage-chatops   # macOS
+   systemctl --user restart sage-chatops               # Linux
    ```
 
-To run in the foreground instead: `chatops-bot -config <file> run`.
-`chatops-bot uninstall` removes the service, the binary and the shim but keeps
+To run in the foreground instead: `sage-chatops -config <file> run`.
+`sage-chatops uninstall` removes the service, the binary and the shim but keeps
 settings, secrets and data.
 
 ### The lark-cli shim
 
 `install --shim` puts a link named `lark-cli` in `install.shim_dir` (default
 `~/.local/bin`, which must come first in `PATH`). The link points at
-`chatops-bot`; started under that name, it takes the shared lock and runs the
-real `lark-cli`, whose location is recorded in `chatops-bot.shim.json` next to
+`sage-chatops`; started under that name, it takes the shared lock and runs the
+real `lark-cli`, whose location is recorded in `sage-chatops.shim.json` next to
 the binary. The installer never replaces a file it did not create:
 
 * if the real `lark-cli` itself sits where the shim would go, it stops and
@@ -446,7 +446,7 @@ implementation. No rules ship with the project.
 ## Command line
 
 ```
-chatops-bot [-config FILE] COMMAND
+sage-chatops [-config FILE] COMMAND
 ```
 
 | Command | Purpose |
@@ -525,7 +525,7 @@ to test an adapter with fakes and a local end-to-end run.
 
 | Package | Role |
 |---|---|
-| `cmd/chatops-bot` | entry point |
+| `cmd/sage-chatops` | entry point |
 | `internal/app` | wiring and command line, `ids`, the shim entry point |
 | `internal/install` | `install` / `uninstall`: plan, shim checks, service templates (embedded) |
 | `internal/bot` | per-chat worker: admission, approval flow, prompt and context, delivery, progress, abort, profiles, rollover |

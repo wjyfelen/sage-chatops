@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/im"
-	tu "github.com/wjyfelen/claude-chatops-bot/internal/testutil"
+	"github.com/wjyfelen/sage-chatops/internal/im"
+	tu "github.com/wjyfelen/sage-chatops/internal/testutil"
 )
 
 type cardJSON struct {

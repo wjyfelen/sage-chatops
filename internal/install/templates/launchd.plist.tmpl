@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Written by `chatops-bot install`; edits are overwritten on reinstall. -->
+<!-- Written by `sage-chatops install`; edits are overwritten on reinstall. -->
 <plist version="1.0">
 <dict>
   <key>Label</key>
@@ -17,7 +17,7 @@
     <key>PATH</key>
     <string>{{xml .Path}}</string>
     <!-- The daemon reads "env:KEY" secrets from this file itself; they are never stored here. -->
-    <key>CHATOPS_BOT_ENV_FILE</key>
+    <key>SAGE_CHATOPS_ENV_FILE</key>
     <string>{{xml .EnvFile}}</string>
   </dict>
   <key>RunAtLoad</key>

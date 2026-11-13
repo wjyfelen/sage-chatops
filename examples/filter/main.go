@@ -1,4 +1,4 @@
-// Command filter is an example outbound filter for claude-chatops-bot.
+// Command filter is an example outbound filter for sage-chatops.
 //
 // Contract: a JSON object {"content", "chat", "sender", "question"} arrives on
 // stdin; one JSON decision goes to stdout:

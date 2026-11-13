@@ -3,7 +3,7 @@ package bot
 import (
 	"context"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/im"
+	"github.com/wjyfelen/sage-chatops/internal/im"
 )
 
 func (w *Worker) readOK() {

@@ -3,7 +3,7 @@ package im
 import (
 	"testing"
 
-	tu "github.com/wjyfelen/claude-chatops-bot/internal/testutil"
+	tu "github.com/wjyfelen/sage-chatops/internal/testutil"
 )
 
 func TestHasMentionAndPlainText(t *testing.T) {

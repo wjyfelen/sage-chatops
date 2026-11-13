@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/config"
-	"github.com/wjyfelen/claude-chatops-bot/internal/execx"
-	"github.com/wjyfelen/claude-chatops-bot/internal/flock"
-	"github.com/wjyfelen/claude-chatops-bot/internal/im"
-	tu "github.com/wjyfelen/claude-chatops-bot/internal/testutil"
+	"github.com/wjyfelen/sage-chatops/internal/config"
+	"github.com/wjyfelen/sage-chatops/internal/execx"
+	"github.com/wjyfelen/sage-chatops/internal/flock"
+	"github.com/wjyfelen/sage-chatops/internal/im"
+	tu "github.com/wjyfelen/sage-chatops/internal/testutil"
 )
 
 const listJSON = `{"ok":true,"data":{"messages":[

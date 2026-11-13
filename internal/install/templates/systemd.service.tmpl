@@ -1,6 +1,6 @@
-# Written by `chatops-bot install`; edits are overwritten on reinstall.
+# Written by `sage-chatops install`; edits are overwritten on reinstall.
 [Unit]
-Description=claude-chatops-bot ({{.Label}})
+Description=sage-chatops ({{.Label}})
 Wants=network-online.target
 After=network-online.target
 
@@ -8,7 +8,7 @@ After=network-online.target
 Type=simple
 Environment={{quote (print "PATH=" .Path)}}
 # The daemon reads "env:KEY" secrets from this file itself (mode 600).
-Environment={{quote (print "CHATOPS_BOT_ENV_FILE=" .EnvFile)}}
+Environment={{quote (print "SAGE_CHATOPS_ENV_FILE=" .EnvFile)}}
 ExecStart={{quote .Binary}} -config {{quote .Settings}} run
 Restart=on-failure
 # A failed start posts a card, so do not retry in a tight loop.

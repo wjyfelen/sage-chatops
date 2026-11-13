@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	tu "github.com/wjyfelen/claude-chatops-bot/internal/testutil"
+	tu "github.com/wjyfelen/sage-chatops/internal/testutil"
 )
 
 type rig struct {
@@ -25,7 +25,7 @@ func newRig(t *testing.T, goos string) *rig {
 	t.Helper()
 	r := &rig{home: t.TempDir()}
 	t.Setenv("HOME", r.home)
-	exe := filepath.Join(r.home, "build", "chatops-bot")
+	exe := filepath.Join(r.home, "build", "sage-chatops")
 	writeFile(t, exe, "new binary", 0o755)
 	r.host = Host{GOOS: goos, UID: 501, PATH: "/usr/bin:/bin", Exe: exe, Out: &r.out, Example: []byte(`{"chats": []}`),
 		Run: func(name string, args ...string) error {
@@ -52,7 +52,7 @@ func read(path string) string {
 func (r *rig) path(p string) string { return filepath.Join(r.home, p) }
 
 func (r *rig) opts() Options {
-	return Options{Settings: r.path(".config/claude-chatops-bot/config.jsonc"), NoServ: true}
+	return Options{Settings: r.path(".config/sage-chatops/config.jsonc"), NoServ: true}
 }
 
 // C1 regression: the real lark-cli lives in the shim directory (the default
@@ -71,7 +71,7 @@ func TestShimNeverOverwritesTheRealCLI(t *testing.T) {
 		tu.Mustf(t, err != nil && strings.Contains(err.Error(), "exactly where the shim would go") && strings.Contains(err.Error(), "--real-cli"), "dry=%v: %v", dry, err)
 		fi, _ := os.Lstat(real)
 		tu.Mustf(t, read(real) == "#!/bin/sh\necho real lark-cli\n" && fi.Mode().IsRegular(), "dry=%v: the real lark-cli changed", dry)
-		tu.Must(t, !exists(o.Settings) && !exists(r.path(".local/bin/chatops-bot")) && len(r.calls) == 0, "nothing else was written")
+		tu.Must(t, !exists(o.Settings) && !exists(r.path(".local/bin/sage-chatops")) && len(r.calls) == 0, "nothing else was written")
 
 		o.RealCLI = real // naming it explicitly does not help either
 		err = Install(o, r.host)
@@ -97,7 +97,7 @@ func TestShimRefusesForeignFiles(t *testing.T) {
 	o := r.opts()
 	o.Shim = true
 	err := Install(o, r.host)
-	tu.Mustf(t, err != nil && strings.Contains(err.Error(), "not written by chatops-bot"), "foreign: %v", err)
+	tu.Mustf(t, err != nil && strings.Contains(err.Error(), "not written by sage-chatops"), "foreign: %v", err)
 	tu.Must(t, read(foreign) == "someone else's wrapper", "foreign file kept")
 }
 
@@ -110,7 +110,7 @@ func TestShimInstallAndReinstall(t *testing.T) {
 	o.Shim = true
 	tu.Mustf(t, Install(o, r.host) == nil, "install: %s", r.out.String())
 	shim := r.path(".local/bin/lark-cli")
-	bin := r.path(".local/bin/chatops-bot")
+	bin := r.path(".local/bin/sage-chatops")
 	target, _ := os.Readlink(shim)
 	tu.Mustf(t, IsShim(shim) && target == bin && read(bin) == "new binary", "shim link: %s", target)
 	si, err := ReadShimInfo(bin)
@@ -134,10 +134,10 @@ func TestShimRealCLIChecksAndUninstall(t *testing.T) {
 	o := r.opts()
 	o.Shim = true
 	tu.Mustf(t, Install(o, r.host) == nil, "install: %s", r.out.String())
-	shim, bin := r.path(".local/bin/lark-cli"), r.path(".local/bin/chatops-bot")
+	shim, bin := r.path(".local/bin/lark-cli"), r.path(".local/bin/sage-chatops")
 	o.RealCLI = shim
 	err := Install(o, r.host)
-	tu.Mustf(t, err != nil && strings.Contains(err.Error(), "is a chatops-bot shim"), "shim as target: %v", err)
+	tu.Mustf(t, err != nil && strings.Contains(err.Error(), "is a sage-chatops shim"), "shim as target: %v", err)
 	o.RealCLI = r.path("opt/lark/missing")
 	tu.Must(t, Install(o, r.host) != nil, "missing real cli")
 	writeFile(t, r.path("opt/lark/plain"), "x", 0o644)
@@ -149,7 +149,7 @@ func TestShimRealCLIChecksAndUninstall(t *testing.T) {
 	tu.Mustf(t, Uninstall(u, r.host) == nil && !exists(shim) && !exists(bin) && !exists(ShimInfoPath(bin)) && exists(real), "uninstall: %s", r.out.String())
 	writeFile(t, shim, "foreign", 0o755)
 	r.out.Reset()
-	tu.Must(t, Uninstall(u, r.host) == nil && read(shim) == "foreign" && strings.Contains(r.out.String(), "not a chatops-bot shim"), "foreign shim kept")
+	tu.Must(t, Uninstall(u, r.host) == nil && read(shim) == "foreign" && strings.Contains(r.out.String(), "not a sage-chatops shim"), "foreign shim kept")
 }
 
 func TestShimWithoutAnyRealCLI(t *testing.T) {
@@ -169,7 +169,7 @@ func TestDryRunWritesNothing(t *testing.T) {
 	tu.Mustf(t, Install(o, r.host) == nil, "dry run: %s", r.out.String())
 	out := r.out.String()
 	for _, want := range []string{"dry run", "would install the binary", "would write the settings template", "would create the empty secrets file",
-		"would write the service definition " + r.path("Library/LaunchAgents/claude-chatops-bot.plist"), "would run launchctl bootstrap gui/501"} {
+		"would write the service definition " + r.path("Library/LaunchAgents/sage-chatops.plist"), "would run launchctl bootstrap gui/501"} {
 		tu.Mustf(t, strings.Contains(out, want), "missing %q in:\n%s", want, out)
 	}
 	entries, _ := os.ReadDir(r.home)
@@ -183,8 +183,8 @@ func TestServiceLaunchd(t *testing.T) {
 	o.NoServ, o.Label = false, "bot&co"
 	tu.Mustf(t, Install(o, r.host) == nil, "install: %s", r.out.String())
 	plist := read(r.path("Library/LaunchAgents/bot&co.plist"))
-	tu.Mustf(t, strings.Contains(plist, "<string>bot&amp;co</string>") && strings.Contains(plist, "<string>"+r.path(".local/bin/chatops-bot")+"</string>") &&
-		strings.Contains(plist, "CHATOPS_BOT_ENV_FILE") && !strings.Contains(plist, "/bin/sh"), "plist:\n%s", plist)
+	tu.Mustf(t, strings.Contains(plist, "<string>bot&amp;co</string>") && strings.Contains(plist, "<string>"+r.path(".local/bin/sage-chatops")+"</string>") &&
+		strings.Contains(plist, "SAGE_CHATOPS_ENV_FILE") && !strings.Contains(plist, "/bin/sh"), "plist:\n%s", plist)
 	tu.Mustf(t, strings.Join(r.calls, "|") == "launchctl bootout gui/501/bot&co|launchctl bootstrap gui/501 "+r.path("Library/LaunchAgents/bot&co.plist"), "calls %v", r.calls)
 	tu.Must(t, Uninstall(Options{Settings: o.Settings, Label: "bot&co"}, r.host) == nil && !exists(r.path("Library/LaunchAgents/bot&co.plist")), "uninstall removes the agent")
 }
@@ -194,10 +194,10 @@ func TestServiceSystemd(t *testing.T) {
 	o := r.opts()
 	o.NoServ, o.DataDir = false, r.path("data 100%")
 	tu.Mustf(t, Install(o, r.host) == nil, "install: %s", r.out.String())
-	unit := read(r.path(".config/systemd/user/claude-chatops-bot.service"))
-	tu.Mustf(t, strings.Contains(unit, `ExecStart="`+r.path(".local/bin/chatops-bot")+`" -config "`) && strings.Contains(unit, "Environment=\"CHATOPS_BOT_ENV_FILE="), "unit:\n%s", unit)
+	unit := read(r.path(".config/systemd/user/sage-chatops.service"))
+	tu.Mustf(t, strings.Contains(unit, `ExecStart="`+r.path(".local/bin/sage-chatops")+`" -config "`) && strings.Contains(unit, "Environment=\"SAGE_CHATOPS_ENV_FILE="), "unit:\n%s", unit)
 	tu.Must(t, exists(r.path("data 100%/logs")), "data dir")
-	tu.Mustf(t, strings.Join(r.calls, "|") == "systemctl --user disable --now claude-chatops-bot.service|systemctl --user daemon-reload|systemctl --user enable --now claude-chatops-bot.service", "calls %v", r.calls)
+	tu.Mustf(t, strings.Join(r.calls, "|") == "systemctl --user disable --now sage-chatops.service|systemctl --user daemon-reload|systemctl --user enable --now sage-chatops.service", "calls %v", r.calls)
 	tu.Must(t, funcs["quote"].(func(string) string)("a%b") == `"a%%b"`, "systemd specifier escaped")
 
 	r.host.Run = func(string, ...string) error { return errors.New("no systemd") }
@@ -213,7 +213,7 @@ func TestSettingsSupplyDefaults(t *testing.T) {
 	o.DryRun = true
 	tu.Mustf(t, Install(o, r.host) == nil, "install: %s", r.out.String())
 	out := r.out.String()
-	tu.Mustf(t, strings.Contains(out, "from-settings.plist") && strings.Contains(out, r.path("bin/chatops-bot")) && strings.Contains(out, r.path("d/logs")), "settings used:\n%s", out)
+	tu.Mustf(t, strings.Contains(out, "from-settings.plist") && strings.Contains(out, r.path("bin/sage-chatops")) && strings.Contains(out, r.path("d/logs")), "settings used:\n%s", out)
 }
 
 func TestBinaryAndFailures(t *testing.T) {
@@ -224,8 +224,8 @@ func TestBinaryAndFailures(t *testing.T) {
 	r.host.Exe = r.path("missing")
 	o.BinDir = ""
 	tu.Must(t, Install(o, r.host) != nil, "unreadable binary")
-	tu.Must(t, copyExecutable(r.path("build/chatops-bot"), "/dev/null/x") != nil, "unwritable destination")
-	tu.Must(t, writeNew("/dev/null/x/y", nil) != nil && writeNew(r.path("build/chatops-bot"), nil) != nil, "writeNew never replaces")
+	tu.Must(t, copyExecutable(r.path("build/sage-chatops"), "/dev/null/x") != nil, "unwritable destination")
+	tu.Must(t, writeNew("/dev/null/x/y", nil) != nil && writeNew(r.path("build/sage-chatops"), nil) != nil, "writeNew never replaces")
 	o.NoServ = false
 	r.host.GOOS = "plan9"
 	tu.Must(t, Uninstall(o, r.host) == nil, "uninstall without a service manager")
@@ -233,7 +233,7 @@ func TestBinaryAndFailures(t *testing.T) {
 
 func TestShimInfo(t *testing.T) {
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "chatops-bot")
+	bin := filepath.Join(dir, "sage-chatops")
 	_, err := ReadShimInfo(bin)
 	tu.Must(t, err != nil, "missing")
 	writeFile(t, ShimInfoPath(bin), "{", 0o600)
@@ -267,6 +267,6 @@ func TestRelativePathsBecomeAbsolute(t *testing.T) {
 	o := Options{Settings: "cfg.jsonc", BinDir: "bin", ShimDir: "bin", RealCLI: "opt/lark-cli", Shim: true, NoServ: true}
 	tu.Mustf(t, Install(o, r.host) == nil, "install: %s", r.out.String())
 	home, _ := filepath.EvalSymlinks(r.home)
-	si, err := ReadShimInfo(filepath.Join(r.home, "bin", "chatops-bot"))
+	si, err := ReadShimInfo(filepath.Join(r.home, "bin", "sage-chatops"))
 	tu.Mustf(t, err == nil && filepath.IsAbs(si.Target) && filepath.IsAbs(si.Config) && strings.HasSuffix(si.Target, "/opt/lark-cli"), "record: %+v %v (%s)", si, err, home)
 }

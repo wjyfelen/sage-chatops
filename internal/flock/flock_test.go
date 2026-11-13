@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	tu "github.com/wjyfelen/claude-chatops-bot/internal/testutil"
+	tu "github.com/wjyfelen/sage-chatops/internal/testutil"
 )
 
 func TestSerialInProcess(t *testing.T) {

@@ -11,11 +11,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/jsonc"
+	"github.com/wjyfelen/sage-chatops/internal/jsonc"
 )
 
 // EnvPath names the environment variable that overrides the settings path.
-const EnvPath = "CHATOPS_BOT_CONFIG"
+const EnvPath = "SAGE_CHATOPS_CONFIG"
 
 // fromEnv prefixes a value that is read from the environment at load time.
 const fromEnv = "env:"
@@ -163,7 +163,7 @@ type Log struct {
 	Keep  int    `json:"keep"`
 }
 
-// Install holds the defaults of `chatops-bot install`; its flags win.
+// Install holds the defaults of `sage-chatops install`; its flags win.
 type Install struct {
 	Label   string `json:"label"`
 	BinDir  string `json:"bin_dir"`
@@ -176,7 +176,7 @@ func DefaultPath() string {
 	if p := os.Getenv(EnvPath); p != "" {
 		return p
 	}
-	return ExpandHome("~/.config/claude-chatops-bot/config.jsonc")
+	return ExpandHome("~/.config/sage-chatops/config.jsonc")
 }
 
 // ExpandHome turns a leading "~/" into the user's home directory.

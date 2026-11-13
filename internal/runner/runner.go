@@ -15,8 +15,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/execx"
-	"github.com/wjyfelen/claude-chatops-bot/internal/tmpl"
+	"github.com/wjyfelen/sage-chatops/internal/execx"
+	"github.com/wjyfelen/sage-chatops/internal/tmpl"
 )
 
 // Errors distinguishing why a run ended without an answer.

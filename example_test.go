@@ -1,4 +1,4 @@
-package chatopsbot
+package sagechatops
 
 import (
 	"bytes"

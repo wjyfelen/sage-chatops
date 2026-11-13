@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wjyfelen/claude-chatops-bot/internal/config"
-	"github.com/wjyfelen/claude-chatops-bot/internal/execx"
-	"github.com/wjyfelen/claude-chatops-bot/internal/filter"
-	"github.com/wjyfelen/claude-chatops-bot/internal/logx"
-	tu "github.com/wjyfelen/claude-chatops-bot/internal/testutil"
+	"github.com/wjyfelen/sage-chatops/internal/config"
+	"github.com/wjyfelen/sage-chatops/internal/execx"
+	"github.com/wjyfelen/sage-chatops/internal/filter"
+	"github.com/wjyfelen/sage-chatops/internal/logx"
+	tu "github.com/wjyfelen/sage-chatops/internal/testutil"
 )
 
 type hookServer struct {

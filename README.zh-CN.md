@@ -1,4 +1,4 @@
-# claude-chatops-bot
+# sage-chatops
 
 [English](README.md) | **简体中文**
 
@@ -15,7 +15,7 @@
 
 **平台：** 当前内置飞书 / Lark；钉钉、企业微信等见[接入其他 IM](#接入其他-im)。
 
-> 模块路径：`github.com/wjyfelen/claude-chatops-bot`。fork 后应在 `go.mod` 和各 import 路径中修改它。
+> 模块路径：`github.com/wjyfelen/sage-chatops`。fork 后应在 `go.mod` 和各 import 路径中修改它。
 
 ---
 
@@ -47,7 +47,7 @@ flowchart LR
     end
 
     subgraph Host["你的机器"]
-        subgraph Bot["chatops-bot（Go，单个二进制）"]
+        subgraph Bot["sage-chatops（Go，单个二进制）"]
             POLL["轮询器<br/>每个群一个"]
             Q["队列"]
             W["worker<br/>每个 scope 同时只跑一次"]
@@ -86,7 +86,7 @@ sequenceDiagram
     actor M as 成员
     participant C as 群聊
     participant L as lark-cli
-    participant B as chatops-bot
+    participant B as sage-chatops
     participant CL as claude --print
     participant W as Webhook
     M->>C: @bot 昨晚的任务为什么失败？
@@ -112,7 +112,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor M as 成员
-    participant B as chatops-bot
+    participant B as sage-chatops
     participant CL as claude --print
     participant C as 群聊
     M->>B: @bot worker 卡住了，能重启一下吗？
@@ -136,7 +136,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor M as 成员
-    participant B as chatops-bot
+    participant B as sage-chatops
     participant L as lark-cli
     participant CL as claude --print
     participant W as Webhook
@@ -157,8 +157,8 @@ sequenceDiagram
 ### 逐步流程
 
 ```
- 群聊                        chatops-bot（每个群一个 worker）                   你的机器
- ────                       ─────────────────────────────────                 ────────────
+ 群聊                        sage-chatops（每个群一个 worker）                  你的机器
+ ────                       ──────────────────────────────────                ────────────
  @bot X 为什么失败？ ──────▶ 轮询（lark-cli，运维者身份）
                             ├─ 丢弃：机器人消息、重复、没 @、不在提问者或审批人名单
                             ├─ 中止词？停止该 scope 的运行
@@ -243,23 +243,23 @@ level="observe|act">`、`<reply_format>` 和 `<asker …/>`。user prompt 为：
    写入配置模板，创建空的 secrets 文件，并注册一个用户级服务
    （launchd 或 `systemd --user`）：
    ```sh
-   go build -o ./chatops-bot ./cmd/chatops-bot
-   ./chatops-bot install --dry-run     # print the plan, change nothing
-   ./chatops-bot install               # --shim also queues lark-cli calls; --no-service skips the service
+   go build -o ./sage-chatops ./cmd/sage-chatops
+   ./sage-chatops install --dry-run     # print the plan, change nothing
+   ./sage-chatops install               # --shim also queues lark-cli calls; --no-service skips the service
    ```
    已存在的配置文件和 secrets 文件永远不会被覆盖。
 2. **真实配置不要放进仓库。** 模板落在
-   `~/.config/claude-chatops-bot/config.jsonc`；编辑这份副本（或仓库外的任意文件，
+   `~/.config/sage-chatops/config.jsonc`；编辑这份副本（或仓库外的任意文件，
    用 `-config` 传入），永远不要提交它。模板里只有 `<placeholders>` 和中性默认值；
    只要还剩任何 `<placeholder>`，机器人就拒绝启动，并逐个列出仍带占位符的键。
 3. **机器人与群 id。** 在群里添加一个自定义机器人，把它的 webhook 写进 secrets
    文件；配置里按名字引用它：
    ```sh
-   echo 'CHATOPS_WEBHOOK_TEAM=<webhook URL>' >> ~/.config/claude-chatops-bot/secrets.env
-   # settings: "bots": [{"name": "team", "member_id": "<…>", "webhook": "env:CHATOPS_WEBHOOK_TEAM"}]
+   echo 'SAGE_WEBHOOK_TEAM=<webhook URL>' >> ~/.config/sage-chatops/secrets.env
+   # settings: "bots": [{"name": "team", "member_id": "<…>", "webhook": "env:SAGE_WEBHOOK_TEAM"}]
    ```
    `member_id` 的取法：在群里 @ 一次机器人，然后运行
-   `chatops-bot ids <group_id>`：它会列出最近的消息及发送者 id，以及每个被 @ 者的 id。
+   `sage-chatops ids <group_id>`：它会列出最近的消息及发送者 id，以及每个被 @ 者的 id。
    同一份输出也给出 `chats[].askers` 所需的 id。`group_id` 即 `lark-cli` 报告的群 id。
 4. **Claude home（可选）。** 想让机器人的 session 与你自己的分开，就给它一个
    独立的 Claude Code 配置目录，在那里登录一次，再设置 `claude.home`：
@@ -271,19 +271,19 @@ level="observe|act">`、`<reply_format>` 和 `<asker …/>`。user prompt 为：
 6. **先检查，再重启服务。** `doctor`、`status`、`forget`、`ids` 和 `run` 都会自行读取
    `install.env_file` 指定的 secrets 文件，无需事先 export：
    ```sh
-   chatops-bot doctor
-   launchctl kickstart -k gui/$(id -u)/claude-chatops-bot   # macOS
-   systemctl --user restart claude-chatops-bot               # Linux
+   sage-chatops doctor
+   launchctl kickstart -k gui/$(id -u)/sage-chatops   # macOS
+   systemctl --user restart sage-chatops               # Linux
    ```
 
-想在前台运行：`chatops-bot -config <file> run`。
-`chatops-bot uninstall` 会移除服务、二进制和 shim，但保留配置、secrets 和数据。
+想在前台运行：`sage-chatops -config <file> run`。
+`sage-chatops uninstall` 会移除服务、二进制和 shim，但保留配置、secrets 和数据。
 
 ### lark-cli shim
 
 `install --shim` 会在 `install.shim_dir`（默认 `~/.local/bin`，它在 `PATH` 中必须排在最前）
-放一个名为 `lark-cli` 的链接。链接指向 `chatops-bot`；以这个名字启动时，它先拿到共享锁，
-再运行真正的 `lark-cli`，后者的位置记录在二进制旁边的 `chatops-bot.shim.json` 中。
+放一个名为 `lark-cli` 的链接。链接指向 `sage-chatops`；以这个名字启动时，它先拿到共享锁，
+再运行真正的 `lark-cli`，后者的位置记录在二进制旁边的 `sage-chatops.shim.json` 中。
 安装程序从不替换不是它自己创建的文件：
 
 * 如果真正的 `lark-cli` 就在 shim 要放的位置，安装会停下，请你把真正的二进制挪走并传
@@ -415,7 +415,7 @@ profile 会让该群的会话重新开始，因为 session 归属于某个 Claud
 ## 命令行
 
 ```
-chatops-bot [-config FILE] COMMAND
+sage-chatops [-config FILE] COMMAND
 ```
 
 | 命令 | 用途 |
@@ -483,7 +483,7 @@ chatops-bot [-config FILE] COMMAND
 
 | 包 | 职责 |
 |---|---|
-| `cmd/chatops-bot` | 入口 |
+| `cmd/sage-chatops` | 入口 |
 | `internal/app` | 组装与命令行、`ids`、shim 入口 |
 | `internal/install` | `install` / `uninstall`：计划、shim 检查、服务模板（内嵌） |
 | `internal/bot` | 每个群的 worker：准入、审批流程、prompt 与上下文、投递、进度、中止、profile、轮换 |

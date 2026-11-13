@@ -9,8 +9,8 @@ import (
 )
 
 // EnvSecrets names the environment variable that overrides install.env_file.
-// The service definitions written by `chatops-bot install` set it.
-const EnvSecrets = "CHATOPS_BOT_ENV_FILE"
+// The service definitions written by `sage-chatops install` set it.
+const EnvSecrets = "SAGE_CHATOPS_ENV_FILE"
 
 // SecretsPath returns the secrets file for the settings at file: $EnvSecrets
 // when set, else install.env_file (or its default when the settings cannot

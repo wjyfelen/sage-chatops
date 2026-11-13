@@ -269,11 +269,11 @@ behind an interface and is faked in tests (`go test -race
    local receiver such as `http://127.0.0.1:<port>/hook` (an `httptest` server
    in a test, or any small local HTTP listener), and `claude.exec` pointing at a
    real or fake `claude`.
-2. `chatops-bot -config <file> doctor` checks settings, the signed-in identity
+2. `sage-chatops -config <file> doctor` checks settings, the signed-in identity
    (`Auth.Identity`), Claude Code per chat, TCP reachability of the webhook host
    (nothing is posted) and the working directory.
-3. `chatops-bot -config <file> ids <group_id>` exercises `Reader.Earlier`.
-4. `chatops-bot -config <file> run`, then make the fake IM return a message
+3. `sage-chatops -config <file> ids <group_id>` exercises `Reader.Earlier`.
+4. `sage-chatops -config <file> run`, then make the fake IM return a message
    that mentions `bots[].member_id`; the local receiver should get the answer
    card, and the fake IM should see the `react` call.
    `internal/app/app_test.go` automates this pattern.

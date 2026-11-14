@@ -129,7 +129,7 @@ sequenceDiagram
         B->>CL: act mode (act_tools), same session, run the listed change once
         CL-->>B: result
         B->>C: result card
-    else reject word / another question / timeout
+    else reject word / another question (an approver's, when approvers are set) / timeout
         B->>B: drop the pending change
         B->>C: "Pending changes dropped" (reject) or "replaced" (new question)
     end
@@ -342,8 +342,10 @@ The bot strips those lines, shows them under *Changes waiting for approval*
 and remembers them for this scope. An approver then replies with an approve
 word in the **same** scope; the changes run once in the **act** mode
 (`claude.act_tools`, `claude.act_mode`) continuing the same session. A reject
-word, any other question in that scope, or `limits.approval_ttl_sec` drops
-them. Without approve words, proposed changes are shown but cannot be run.
+word, another question in that scope (with `texts.superseded` shown above its
+answer), or `limits.approval_ttl_sec` drops them; when `chats[].approvers` is
+set, only an approver's reject word or question ends the wait (see below).
+Without approve words, proposed changes are shown but cannot be run.
 The marker is `approval.marker`.
 
 Who is an approver is set per chat with `chats[].approvers`:
@@ -351,11 +353,19 @@ Who is an approver is set per chat with `chats[].approvers`:
 * **empty** (default): only the member whose question led to the proposal;
 * **set**: only the listed members — the asker is not included unless listed.
   Use this when the people asking (product, operations) cannot judge the risk
-  of a change and an engineer or service owner must decide. Approvers are
-  admitted even when they are not in `askers`.
+  of a change and an engineer or service owner must decide.
+
+Approvers are admitted even when they are not in `askers`, so an approver may
+also ask questions of their own: listing someone in `approvers` lets them ask
+as well as approve.
 
 An approve or reject word from anyone else is answered with `texts.not_approver`
-and the changes keep waiting. A waiting approval saved by an older version,
+and the changes keep waiting. With `approvers` set, a new question from anyone
+else (the asker included) is answered as usual but neither drops nor replaces
+the waiting changes; changes its answer proposes are shown but not queued
+(`texts.approval_busy`). Only an approver's approve word, reject word or own
+new question, or `limits.approval_ttl_sec`, ends the wait. Without `approvers`,
+any new question in the scope still replaces the waiting changes. A waiting approval saved by an older version,
 which did not record its asker, is refused (fail-closed) until it expires.
 
 ---
@@ -381,7 +391,7 @@ Rules that apply everywhere:
 | Group | Purpose | Keys |
 |---|---|---|
 | `bots[]` | bot identities | `name`, `member_id`, `webhook`, `signing_key` |
-| `chats[]` | served groups | `name`, `group_id`, `bot`, `askers` (empty = anyone), `approvers` (empty = the asker), `cwd`, `profile` |
+| `chats[]` | served groups | `name`, `group_id`, `bot`, `askers` (empty = anyone), `approvers` (empty = the asker; when set, only they end a wait, and they may ask even outside `askers`), `cwd`, `profile` |
 | `claude` | how Claude Code starts | `exec`, `argv`, `env`, `home`, `model`, `cwd`, `add_dirs`, `mcp_file`, `observe_tools`, `act_tools`, `act_mode`, `guide_file`, `health_prompt`, `max_chars`, `profiles[]` (`name`, `home`, `exec`, `model`) |
 | `im` | chat adapter | `adapter`, `cli`, `ops` (per-operation argv), `lock_file`, `thread_link`, `reaction`, `keep_token_fresh`, `renew_ahead_sec`, `renew_check_sec`, `renew_retry_sec`, `alert_after_failures`, `alert_quiet_sec`, `webhook_timeout_sec` |
 | `limits` | timing and sizes | see the next section |

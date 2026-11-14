@@ -32,6 +32,10 @@ func (w *Worker) handle(ctx context.Context, t task) {
 	case isWord(cfg.Approval.Reject, t.question):
 		w.store.SetAsk(t.scope, nil)
 		w.sendText(ctx, t.msg, cfg.Texts.Rejected)
+	case len(w.Chat().Approvers) > 0 && !w.mayApprove(ask, t.msg.SenderID):
+		// Only an approver may end the wait: a newer question from anyone
+		// else is answered, but the waiting changes stay untouched.
+		w.answer(ctx, t, turnOpts{keepAsk: true})
 	default:
 		w.store.SetAsk(t.scope, nil)
 		w.answer(ctx, t, turnOpts{note: cfg.Texts.Superseded})
@@ -62,6 +66,7 @@ type turnOpts struct {
 	changes []string // approved changes: run with the act tool set
 	session string   // session to continue for an approved run
 	note    string   // shown above the answer
+	keepAsk bool     // other changes are waiting: never store or replace them
 }
 
 // answer runs Claude once and posts the outcome card.
@@ -235,9 +240,12 @@ func (w *Worker) answerCard(t task, o turnOpts, res runner.Result, started time.
 	for _, c := range changes {
 		b.WriteString("- " + c + "\n")
 	}
-	if len(cfg.Approval.Approve) == 0 {
+	switch {
+	case len(cfg.Approval.Approve) == 0:
 		b.WriteString("\n" + cfg.Texts.ApprovalOff)
-	} else {
+	case o.keepAsk:
+		b.WriteString("\n" + cfg.Texts.ApprovalBusy)
+	default:
 		w.store.SetAsk(t.scope, &state.Ask{Changes: changes, SessionID: res.SessionID, At: w.now(), Asker: t.msg.SenderID})
 		reject := "-"
 		if len(cfg.Approval.Reject) > 0 {

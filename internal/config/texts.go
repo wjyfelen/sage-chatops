@@ -24,6 +24,7 @@ type Texts struct {
 	Rejected        string `json:"rejected"`
 	NotApprover     string `json:"not_approver"`
 	Superseded      string `json:"superseded"`
+	ApprovalBusy    string `json:"approval_busy"`
 
 	RelayLabel  string `json:"relay_label"`  // header subtitle of thread replies; empty = none
 	RelayFooter string `json:"relay_footer"` // extra footer line of thread replies; empty = none
@@ -62,6 +63,7 @@ func (t *Texts) defaults() []strField {
 		{&t.Rejected, "Pending changes dropped."},
 		{&t.NotApprover, "Only an approver of this chat can run or drop these changes; they are still waiting."},
 		{&t.Superseded, "A newer question replaced the changes that were waiting for approval."},
+		{&t.ApprovalBusy, "Other changes are already waiting for an approver here, so these were not queued. Ask again once those are approved, dropped or expired."},
 		{&t.ThreadLost, "A reply for a thread question could not be posted there after {attempts} attempts. {link}"},
 		{&t.Withheld, "The outbound filter held this reply back."},
 		{&t.AuthTitle, "IM sign-in needed"},

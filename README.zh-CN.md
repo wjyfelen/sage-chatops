@@ -124,7 +124,7 @@ sequenceDiagram
         B->>CL: act 模式（act_tools），同一 session，执行所列变更一次
         CL-->>B: 结果
         B->>C: 结果卡片
-    else 拒绝词 / 另一个问题 / 超时
+    else 拒绝词 / 另一个问题（配置了审批人时须是审批人发的）/ 超时
         B->>B: 丢弃待审批变更
         B->>C: "待审批变更已丢弃"（拒绝）或"已被替换"（新问题）
     end
@@ -318,7 +318,9 @@ level="observe|act">`、`<reply_format>` 和 `<asker …/>`。user prompt 为：
 机器人去掉这些行，把它们显示在 *Changes waiting for approval* 下，并为当前 scope
 记住它们。随后审批人在**同一** scope 回复批准词；变更以 **act** 模式
 （`claude.act_tools`、`claude.act_mode`）在同一 session 中执行一次。
-拒绝词、该 scope 内的任何其他问题，或超过 `limits.approval_ttl_sec`，都会丢弃它们。
+拒绝词、该 scope 内的另一个问题（其回答上方显示 `texts.superseded`），或超过
+`limits.approval_ttl_sec`，都会丢弃它们；配置了 `chats[].approvers` 时，只有审批人的
+拒绝词或问题才能结束等待（见下文）。
 未配置批准词时，提出的变更会显示但无法执行。标记由 `approval.marker` 配置。
 
 谁是审批人，按群用 `chats[].approvers` 配置：
@@ -326,9 +328,15 @@ level="observe|act">`、`<reply_format>` 和 `<asker …/>`。user prompt 为：
 * **为空**（默认）：只有提出这个问题的人；
 * **已配置**：只有名单里的人，提问者不在名单里就不能批。
   适用于提问的人（产品、运营）判断不了变更风险、需要工程师或服务负责人拍板的场景。
-  审批人即使不在 `askers` 里，发的消息也会被接收。
+
+审批人即使不在 `askers` 里，发的消息也会被接收，因此审批人也能自己提问：
+把某人列进 `approvers`，等于同时允许他提问和审批。
 
 其他人发批准词或拒绝词，会收到 `texts.not_approver` 的提示，变更继续等待。
+配置了 `approvers` 时，其他人（包括提问者本人）发的新问题照常作答，但既不丢弃也不替换
+待审批变更；其回答里提出的变更只显示、不入队（`texts.approval_busy`）。
+只有审批人的批准词、拒绝词或其本人的新问题，或超过 `limits.approval_ttl_sec`，才结束等待。
+未配置 `approvers` 时，该 scope 内任何新问题仍会替换待审批变更。
 旧版本保存、没有记录提问者的待审批变更，一律拒绝（fail-closed），直到超时失效。
 
 ---
@@ -351,7 +359,7 @@ JSONC 格式（允许注释和尾逗号），启动时读取一次；修改后�
 | 分组 | 用途 | 键 |
 |---|---|---|
 | `bots[]` | 机器人身份 | `name`, `member_id`, `webhook`, `signing_key` |
-| `chats[]` | 服务的群 | `name`, `group_id`, `bot`, `askers`（空 = 任何人）, `approvers`（空 = 提问者本人）, `cwd`, `profile` |
+| `chats[]` | 服务的群 | `name`, `group_id`, `bot`, `askers`（空 = 任何人）, `approvers`（空 = 提问者本人；配置后只有他们能结束等待，且不在 `askers` 里也能提问）, `cwd`, `profile` |
 | `claude` | Claude Code 如何启动 | `exec`, `argv`, `env`, `home`, `model`, `cwd`, `add_dirs`, `mcp_file`, `observe_tools`, `act_tools`, `act_mode`, `guide_file`, `health_prompt`, `max_chars`, `profiles[]`（`name`, `home`, `exec`, `model`） |
 | `im` | 聊天适配器 | `adapter`, `cli`, `ops`（各操作的 argv）, `lock_file`, `thread_link`, `reaction`, `keep_token_fresh`, `renew_ahead_sec`, `renew_check_sec`, `renew_retry_sec`, `alert_after_failures`, `alert_quiet_sec`, `webhook_timeout_sec` |
 | `limits` | 时间与大小 | 见下一节 |

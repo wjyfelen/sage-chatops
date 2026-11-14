@@ -262,6 +262,13 @@ func TestApprovalOnlyByAskerWithoutApprovers(t *testing.T) {
 	tu.Must(t, waiting, "a refused reject must not drop the changes")
 	r.poll(ask("approve"))
 	tu.Must(t, r.claude.last().Mode == "acceptEdits", "the asker may approve")
+	proposingClaude(r)
+	r.poll(ask("fix it again"))
+	r.claude.fn = nil
+	r.poll(from(ask("unrelated"), "m_bob"))
+	cards, _ := r.post.got()
+	_, waiting = r.w.store.Ask(state.GroupScope)
+	tu.Must(t, strings.Contains(lastCard(t, cards).Body, "newer question replaced") && !waiting, "without approvers anyone's question supersedes")
 }
 
 func TestApprovalByApproversOnly(t *testing.T) {
@@ -279,6 +286,66 @@ func TestApprovalByApproversOnly(t *testing.T) {
 	tu.Must(t, waiting, "a member outside askers and approvers is ignored")
 	r.poll(from(ask("approve"), "m_dev")) // not in askers, admitted as an approver
 	tu.Must(t, r.claude.last().Mode == "acceptEdits", "an approver may approve")
+}
+
+// approverRig serves a chat where m_alice asks and only m_dev may approve.
+func approverRig(t *testing.T) *rig {
+	r := newRig(t, `,"act_tools":["Bash"]`, "")
+	r.cfg.Chats[0].Askers, r.cfg.Chats[0].Approvers = []string{"m_alice", "m_bob"}, []string{"m_dev"}
+	r.w.chat.Askers, r.w.chat.Approvers = []string{"m_alice", "m_bob"}, []string{"m_dev"}
+	proposingClaude(r)
+	r.poll(ask("fix the worker"))
+	return r
+}
+
+func TestApproversKeepChangesOnOthersQuestions(t *testing.T) {
+	r := approverRig(t)
+	r.claude.fn = nil
+	r.poll(from(ask("unrelated"), "m_bob"))
+	cards, _ := r.post.got()
+	c := lastCard(t, cards)
+	tu.Mustf(t, c.Tone == im.ToneAnswer && !strings.Contains(c.Body, "newer question replaced"), "plain answer: %+v", c)
+	r.poll(ask("and another one")) // the asker is not an approver either
+	a, waiting := r.w.store.Ask(state.GroupScope)
+	tu.Mustf(t, waiting && a.Changes[0] == "restart worker-2" && a.Asker == "m_alice", "changes must keep waiting: %+v", a)
+	proposingClaude(r)
+	r.claude.fn = func(_ context.Context, req runner.Request, _ int) (runner.Result, error) {
+		if req.Mode != "" {
+			return runner.Result{Text: "done", SessionID: req.Resume}, nil
+		}
+		return runner.Result{Text: "Also.\n- " + config.DefaultMarker + " drop the cache", SessionID: "sess-q"}, nil
+	}
+	r.poll(from(ask("fix the cache"), "m_bob"))
+	cards, _ = r.post.got()
+	c = lastCard(t, cards)
+	tu.Mustf(t, strings.Contains(c.Body, "- drop the cache") && strings.Contains(c.Body, "not queued") && !strings.Contains(c.Body, "`approve`"), "busy card: %+v", c)
+	a, _ = r.w.store.Ask(state.GroupScope)
+	tu.Mustf(t, a.Changes[0] == "restart worker-2" && a.SessionID == "sess-p", "changes must not be replaced: %+v", a)
+	r.poll(from(ask("approve"), "m_dev"))
+	last := r.claude.last()
+	tu.Mustf(t, last.Mode == "acceptEdits" && last.Resume == "sess-p" && strings.Contains(last.Prompt, "<change>restart worker-2</change>"), "approver runs the kept changes: %+v", last)
+}
+
+func TestApproversEndTheWait(t *testing.T) {
+	r := approverRig(t)
+	r.poll(from(ask("reject"), "m_dev"))
+	_, texts := r.post.got()
+	_, waiting := r.w.store.Ask(state.GroupScope)
+	tu.Must(t, anyContains(texts, "Pending changes dropped") && !waiting, "an approver may reject")
+
+	r = approverRig(t)
+	r.claude.fn = nil
+	r.poll(from(ask("unrelated"), "m_dev"))
+	cards, _ := r.post.got()
+	_, waiting = r.w.store.Ask(state.GroupScope)
+	tu.Must(t, strings.Contains(lastCard(t, cards).Body, "newer question replaced") && !waiting, "an approver's question supersedes")
+
+	r = approverRig(t)
+	r.now = r.now.Add(time.Hour)
+	r.claude.fn = nil
+	r.poll(from(ask("approve"), "m_dev"))
+	_, waiting = r.w.store.Ask(state.GroupScope)
+	tu.Must(t, r.claude.last().Mode == "" && !waiting, "expired changes must not run")
 }
 
 func TestApprovalWithoutRecordedAskerIsRefused(t *testing.T) {

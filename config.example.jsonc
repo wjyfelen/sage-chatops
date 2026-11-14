@@ -34,7 +34,10 @@
       "bot": "<bot-name>",                // which entry of "bots" answers here
       "askers": [],                       // member ids allowed to ask (`sage-chatops ids` lists senders); empty = anyone
       "approvers": [],                    // member ids allowed to run or drop proposed changes; empty = only the member
-                                          // who asked. Approvers are admitted even when not in askers.
+                                          // who asked. Approvers are admitted (and may ask) even when not in
+                                          // askers. When set, only an approver's approve/reject word or own
+                                          // question (or approval_ttl_sec) ends a wait; others' questions are
+                                          // answered and leave the waiting changes untouched.
       "cwd": "",                          // working directory for this chat; empty = claude.cwd
       "profile": "",                      // active entry of claude.profiles; empty = claude defaults.
                                           // Rewritten by the chat's profile command.
@@ -163,7 +166,8 @@
     "approval_off": "Approval words are not configured for this bot, so these changes cannot be run from the chat.",
     "rejected": "Pending changes dropped.",
     "not_approver": "Only an approver of this chat can run or drop these changes; they are still waiting.",
-    "superseded": "A newer question replaced the changes that were waiting for approval.",
+    "superseded": "A newer question replaced the changes that were waiting for approval.", // with approvers: only an approver's question
+    "approval_busy": "Other changes are already waiting for an approver here, so these were not queued. Ask again once those are approved, dropped or expired.",
     "relay_label": "",                    // subtitle on thread replies (sent as you); empty = none
     "relay_footer": "",                   // extra footer line on thread replies; empty = none
     "thread_lost": "A reply for a thread question could not be posted there after {attempts} attempts. {link}",

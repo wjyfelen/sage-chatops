@@ -43,3 +43,11 @@ func TestFake(t *testing.T) {
 	r, _ := f.Run(context.Background(), Spec{Name: "b"})
 	tu.Must(t, !(r.ExitCode != 2 || len(f.Calls()) != 2), "fake misbehaved")
 }
+
+func TestOSStreamLines(t *testing.T) {
+	var got []string
+	r, err := OS{}.Stream(context.Background(), Spec{Name: "sh", Args: []string{"-c", "printf 'a\\nb\\n'"}},
+		func(line []byte) { got = append(got, string(line)) })
+	tu.Must(t, err == nil && r.ExitCode == 0, err, r)
+	tu.Mustf(t, len(got) == 2 && got[0] == "a" && got[1] == "b", "lines: %v", got)
+}

@@ -22,9 +22,10 @@ type Client struct {
 }
 
 var (
-	_ im.Reader = (*Client)(nil)
-	_ im.Actor  = (*Client)(nil)
-	_ im.Auth   = (*Client)(nil)
+	_ im.Reader       = (*Client)(nil)
+	_ im.WindowReader = (*Client)(nil)
+	_ im.Actor        = (*Client)(nil)
+	_ im.Auth         = (*Client)(nil)
 )
 
 // pageCap is the largest page lark-cli accepts for message listings.
@@ -48,6 +49,17 @@ func (c *Client) do(ctx context.Context, op, dir string, vars map[string]string)
 // Recent lists messages created at or after sinceMs.
 func (c *Client) Recent(ctx context.Context, groupID string, sinceMs int64) ([]im.Message, error) {
 	out, err := c.do(ctx, "read_recent", "", map[string]string{"group_id": groupID, "since": rfc3339(sinceMs)})
+	if err != nil {
+		return nil, err
+	}
+	return parseList(out, groupID)
+}
+
+// Window lists messages created at or after sinceMs, using the paged
+// read_window operation. It is the safety-net read of the event-mode poller;
+// the main cursor read stays a single ascending page.
+func (c *Client) Window(ctx context.Context, groupID string, sinceMs int64) ([]im.Message, error) {
+	out, err := c.do(ctx, "read_window", "", map[string]string{"group_id": groupID, "since": rfc3339(sinceMs)})
 	if err != nil {
 		return nil, err
 	}

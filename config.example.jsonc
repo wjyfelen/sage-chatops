@@ -21,6 +21,8 @@
       "member_id": "<bot-member-id>",
       // Incoming webhook of the bot (group settings → bots). Treat it as a secret:
       // prefer "env:VARIABLE" and keep the value in the env file.
+      // With im.events.enabled it may stay empty; main-chat posts then go out
+      // as the app bot through im.ops.send_card / send_text.
       "webhook": "<webhook URL, or env:VARIABLE>",
       "signing_key": "",                  // optional webhook signature secret, only as "env:VARIABLE"
     },
@@ -82,6 +84,11 @@
     "ops": {
       "read_recent": ["im", "+chat-messages-list", "--as", "user", "--format", "json", "--no-reactions",
                       "--chat-id", "{group_id}", "--order", "asc", "--page-size", "40", "--start={since}"],
+      // Event-mode safety net: newest first, paged (up to 20 x 50 messages) so the
+      // rolling reconcile_window_sec is complete even for a busy group.
+      "read_window": ["im", "+chat-messages-list", "--as", "user", "--format", "json", "--no-reactions",
+                      "--chat-id", "{group_id}", "--order", "desc", "--page-size", "50", "--start={since}",
+                      "--page-all", "--page-limit", "20"],
       "read_before": ["im", "+chat-messages-list", "--as", "user", "--format", "json", "--no-reactions",
                       "--chat-id", "{group_id}", "--order", "desc", "--page-size={count}", "--end={until}"],
       "read_thread": ["im", "+threads-messages-list", "--as", "user", "--format", "json", "--no-reactions",
@@ -97,6 +104,27 @@
       // Any authenticated call works for "renew"; that this one makes lark-cli refresh the
       // user token has NOT been verified with a real account (see README, Known gaps).
       "renew":       ["api", "GET", "/open-apis/authen/v1/user_info", "--as", "user"],
+      // Long-connection event stream (im.events.enabled). `--as bot` is required:
+      // only the app bot can subscribe to message-receive events.
+      "event_consume": ["event", "consume", "im.message.receive_v1", "--as", "bot"],
+      // Main-chat posts as the app bot (used when a bot's webhook is empty).
+      "send_card": ["im", "+messages-send", "--as", "bot", "--chat-id", "{group_id}",
+                    "--msg-type", "interactive", "--content", "{card}"],
+      "send_text": ["im", "+messages-send", "--as", "bot", "--chat-id", "{group_id}", "--text", "{text}"],
+    },
+    // Long-connection input. Events are the primary source; polling remains
+    // a safety-net fallback because events sent while the stream is down are
+    // not replayed. Every reconcile_sec it re-reads the last
+    // reconcile_window_sec of conversation (ids are de-duplicated, so already
+    // answered questions are not answered again); the cursor still covers
+    // downtime longer than the window. Requires a self-built app with the bot
+    // capability, the im.message.receive_v1 event subscription, and the app
+    // bot in the chat.
+    "events": {
+      "enabled": false,                   // true = consume events; bots[].member_id must be the app bot's id
+      "reconcile_sec": 300,               // fallback safety poll every 5 min while events are enabled
+      "reconcile_window_sec": 1800,       // each fallback re-reads the last 30 min; cursor still catches longer downtime
+      "retry_sec": 5,                     // first reconnect delay; doubles up to limits.poll_backoff_max_sec
     },
     "lock_file": "",                      // empty = <data_dir>/im-cli.lock
     // Link added to the "thread reply failed" notice. Placeholders {group_id} {message_id}

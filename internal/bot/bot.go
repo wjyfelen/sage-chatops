@@ -27,10 +27,13 @@ type Claude interface {
 
 // Deps are the bot's collaborators; tests replace every one of them.
 type Deps struct {
-	Cfg         *config.Config
-	Reader      im.Reader
-	Actor       im.Actor
-	Auth        im.Auth
+	Cfg    *config.Config
+	Reader im.Reader
+	Actor  im.Actor
+	Auth   im.Auth
+	// Events, when set, pushes @-mentions instead of waiting for the next
+	// poll. The poll loop stays active as a reconciliation fallback.
+	Events      im.EventSource
 	Broadcaster func(ch config.Chat) im.Broadcaster
 	Claude      Claude
 	Filter      filter.Filter
@@ -43,6 +46,9 @@ type Deps struct {
 // Bot owns one Worker per chat.
 type Bot struct {
 	workers []*Worker
+	byGroup map[string]*Worker
+	events  im.EventSource
+	log     *slog.Logger
 }
 
 // New opens every chat's state and builds the workers.
@@ -56,13 +62,14 @@ func New(d Deps) (*Bot, error) {
 	if err := os.MkdirAll(d.Cfg.DataDir, 0o700); err != nil {
 		return nil, err
 	}
-	b := &Bot{}
+	b := &Bot{byGroup: map[string]*Worker{}, events: d.Events, log: d.Log}
 	for _, ch := range d.Cfg.ResolvedChats() {
 		w, err := newWorker(d, ch)
 		if err != nil {
 			return nil, err
 		}
 		b.workers = append(b.workers, w)
+		b.byGroup[ch.GroupID] = w
 	}
 	return b, nil
 }
@@ -80,7 +87,30 @@ func (b *Bot) Run(ctx context.Context) {
 			w.Run(ctx)
 		}(w)
 	}
+	if b.events != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			err := b.events.Run(ctx, func(m im.Message) { b.deliver(ctx, m) })
+			if err != nil && ctx.Err() == nil && b.log != nil {
+				b.log.Error("event source stopped", "err", err)
+			}
+		}()
+	}
 	wg.Wait()
+}
+
+// deliver routes one pushed message to the worker that serves its chat.
+// Unknown chats are ignored: the app bot may be in more chats than we serve.
+func (b *Bot) deliver(ctx context.Context, m im.Message) {
+	w, ok := b.byGroup[m.GroupID]
+	if !ok {
+		if b.log != nil {
+			b.log.Debug("event for an unserved chat ignored", "chat_id", m.GroupID)
+		}
+		return
+	}
+	w.AcceptEvent(ctx, m)
 }
 
 // StatePath is the state file of a chat.
@@ -117,14 +147,20 @@ type Worker struct {
 	current *activeRun
 	probes  map[string]probeResult
 
+	// admitMu makes the Seen/MarkProcessed pair atomic when the poller and
+	// the event source race on the same message.
+	admitMu sync.Mutex
+	saveMu  sync.Mutex
+
 	failures  int
 	lastAlert time.Time
 
 	// durations derived from limits; tests shorten them.
-	pollEvery  time.Duration
-	backoffMax time.Duration
-	retryGaps  []time.Duration
-	progressAt []time.Duration
+	pollEvery       time.Duration
+	reconcileWindow time.Duration
+	backoffMax      time.Duration
+	retryGaps       []time.Duration
+	progressAt      []time.Duration
 }
 
 type activeRun struct {
@@ -152,10 +188,18 @@ func newWorker(d Deps, ch config.Chat) (*Worker, error) {
 	if warn != nil {
 		log.Error("state was reset", "err", warn)
 	}
+	pollSec := l.PollSec
+	var reconcileWindow time.Duration
+	if d.Cfg.IM.Events.Enabled && d.Cfg.IM.Events.ReconcileSec > 0 {
+		pollSec = d.Cfg.IM.Events.ReconcileSec
+	}
+	if d.Cfg.IM.Events.Enabled && d.Cfg.IM.Events.ReconcileWindowSec > 0 {
+		reconcileWindow = seconds(d.Cfg.IM.Events.ReconcileWindowSec)
+	}
 	return &Worker{
 		deps: d, log: log, store: st, post: d.Broadcaster(ch), queue: make(chan task, l.QueueDepth),
 		chat: ch, probes: map[string]probeResult{},
-		pollEvery: seconds(l.PollSec), backoffMax: seconds(l.PollBackoffMax),
+		pollEvery: seconds(pollSec), reconcileWindow: reconcileWindow, backoffMax: seconds(l.PollBackoffMax),
 		retryGaps: secondsList(l.ThreadRetryGaps), progressAt: secondsList(l.ProgressAt),
 	}, nil
 }
@@ -181,9 +225,7 @@ func (w *Worker) Run(ctx context.Context) {
 	}()
 	w.pollLoop(ctx)
 	<-done
-	if err := w.store.Save(); err != nil {
-		w.log.Error("final state save failed", "err", err)
-	}
+	w.save()
 }
 
 func (w *Worker) consume(ctx context.Context) {
@@ -199,6 +241,8 @@ func (w *Worker) consume(ctx context.Context) {
 }
 
 func (w *Worker) save() {
+	w.saveMu.Lock()
+	defer w.saveMu.Unlock()
 	if err := w.store.Save(); err != nil {
 		w.log.Error("state save failed", "err", err)
 	}

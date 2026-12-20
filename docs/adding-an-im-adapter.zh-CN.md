@@ -2,7 +2,8 @@
 
 [English](adding-an-im-adapter.md) | **简体中文**
 
-bot 核心从不直接对接聊天平台，只使用 `internal/im/im.go` 里的四个接口；
+bot 核心从不直接对接聊天平台，只使用 `internal/im/im.go` 里的接口
+（`Reader`、`Actor`、`Broadcaster`、`Auth` 以及可选的 `EventSource`）；
 **适配器**为某个平台实现这些接口。目前唯一内置的适配器是飞书 / Lark
 （`internal/im/feishu`）。本文说明扩展点、飞书适配器如何对应这些接口、
 钉钉和企业微信需要什么，以及如何测试新适配器。
@@ -48,6 +49,7 @@ bot 核心从不直接对接聊天平台，只使用 `internal/im/im.go` 里的�
 | 方法 | 核心何时调用 | 约定 | 出错时 |
 |---|---|---|---|
 | `Recent(ctx, groupID, sinceMs)` | 每次轮询（`limits.poll_sec`，失败时退避到最多 `poll_backoff_max_sec`），传入已保存的 cursor | 返回创建时间 **大于等于** `sinceMs` 的消息，旧的在前，**话题回复要展开进来**并置 `InThread=true`。有重叠没关系：按 id 去重 | cursor 不前移；连续失败 `im.alert_after_failures` 次后，核心调用 `Auth.Identity`，若无人登录则发登录告警（每 `im.alert_quiet_sec` 至多一次） |
+| `Window(ctx, groupID, sinceMs)`（可选，`WindowReader`） | 事件模式的安全轮询（启用时按 `im.events.reconcile_sec`） | 与 `Recent` 形状相同，但应把最近窗口分页读全，而不是只返回一页；有重叠没关系 | 只记日志；已经成功的 cursor 轮询继续生效 |
 | `Earlier(ctx, groupID, untilMs, n)` | 主聊天提问的背景（取 `limits.context_cap + 1` 条），以及 `ids` 命令（n ≤ 50） | 至多 `n` 条创建时间 **小于等于** `untilMs` 的消息，旧的在前 | 记日志；不带背景直接作答 |
 | `Thread(ctx, threadID)` | 话题内提问的背景；以及每次轮询时重读最近 `limits.rescan_threads` 个有 session 的话题 | 根消息和全部回复，旧的在前 | 记日志；本轮跳过该话题 |
 | `FetchImage(ctx, messageID, key, dir)` | 提问的 `Message.ImageKeys` 中每个 key 一次 | 把图片存到 `dir` 下（需自行创建，权限 0700）并返回文件路径 | 记日志；提示词里注明图片缺失 |
@@ -74,6 +76,15 @@ cursor 只根据主聊天消息（`InThread=false`）前移，因此如果 `Rece
 失败只记日志。webhook URL 属于密钥：不要把它写进错误信息（飞书 webhook 会从
 `*url.Error` 中去掉 URL）。
 
+### EventSource —— 可选的推送输入
+
+适配器还可以实现 `EventSource.Run(ctx, deliver)`，用推送代替等待轮询。
+核心会在轮询 worker 之外启动它一次，按 `GroupID` 把每个 `im.Message` 路由到对应的
+worker，同时保留周期性轮询作为补偿兜底（启用时的间隔是
+`im.events.reconcile_sec`，每次回看 `im.events.reconcile_window_sec`）。`Run` 必须
+持续重试传输直到 `ctx` 结束；断开不是返回的理由。同一个 `im.Message` 可能从两条
+路径到达，所以 id 必须稳定，核心会去重。
+
 ### Auth —— 运维者身份
 
 `Identity(ctx)` 返回 `SignedIn`、`ExpiresMs`（未知时为 0）和 `Note`。
@@ -92,34 +103,40 @@ stderr、平台错误码），但**不要**写消息正文、token 或 webhook U
 | 接口 | 飞书实现 | 位置 |
 |---|---|---|
 | `Reader.Recent` / `Earlier` / `Thread` | `lark-cli` 子进程（`im.ops.read_recent` / `read_before` / `read_thread`），输出宽松解析为 `im.Message` | `internal/im/feishu/client.go`、`parse.go` |
+| `Reader.Window`（可选） | `lark-cli` 的 `im.ops.read_window`，从新到旧并用 `--page-all` 分页，复用同一套列表解析 | `client.go` |
 | `Reader.FetchImage` | `lark-cli` 的 `im.ops.fetch_image`，以 `dir` 为工作目录运行 | `client.go` |
 | `Actor.React` / `ThreadCard` / `ThreadText` | `lark-cli` 的 `im.ops.react` / `thread_card` / `thread_text`，以运维者身份 | `client.go` |
 | `Broadcaster` | 自定义机器人入站 webhook，可选签名（`timestamp` + `sign` 放在请求体里） | `webhook.go` |
+| `Broadcaster`（事件模式） | 群没有 webhook 时，用应用机器人执行 `im.ops.send_card` / `send_text` | `botchat.go` |
+| `EventSource`（可选） | `im.ops.event_consume` 子进程（`lark-cli event consume`），每个事件一行 NDJSON | `events.go` |
 | `Auth` | `lark-cli auth status`（`im.ops.whoami`） | `client.go`、`token.go` |
 | 卡片渲染 | `im.Card` → 卡片 JSON 2.0，按 webhook 20 KB 请求体上限分页 | `card.go` |
 | token 保活（可选） | `Freshener` 在上报的过期时间之前调用 `im.ops.renew` | `token.go` |
 
-每次子进程调用都持有跨进程锁 `im.lock_file`（`internal/flock`），因此守护进程、
+每次短的子进程调用都持有跨进程锁 `im.lock_file`（`internal/flock`），因此守护进程、
 `cli-guard` 命令和可选的 shim 不会同时刷新运维者 token。新的基于 CLI 的适配器
-出于同样原因应复用这把锁。
+出于同样原因应复用这把锁。长连接消费者是例外：它随守护进程常驻，并使用应用机器人
+身份，因此会显式跳过 shim 的锁。
 
 ---
 
 ## 3. 注册适配器
 
 1. 新建 `internal/im/<name>`，提供实现 `im.Reader`、`im.Actor`、`im.Auth`
-   的类型，以及一个 Broadcaster 类型。加上 `var _ im.Reader = (*Client)(nil)`
+   的类型，以及一个 Broadcaster 类型（实现推送的适配器再加 `EventSource`）。
+   加上 `var _ im.Reader = (*Client)(nil)`
    这类编译期断言。
 2. 在 `internal/app/app.go` 里写一个与 `feishuAdapter` 同形的构造函数，并注册进
    `adapters` 表：
    ```go
-   var adapters = map[string]func(cfg *config.Config, cmd execx.Commander, log *slog.Logger) adapter{
+   var adapters = map[string]func(cfg *config.Config, cmd execx.OS, log *slog.Logger) adapter{
        "feishu": feishuAdapter,
        "<name>": <name>Adapter,
    }
    ```
    构造函数填充未导出的 `adapter` 结构体：`reader`、`actor`、`auth`、可选的
-   `background` 循环（token 保活）以及 `broadcast func(ch config.Chat) im.Broadcaster`。
+   `events` 事件源、可选的 `background` 循环（token 保活）以及
+   `broadcast func(ch config.Chat) im.Broadcaster`。
    `Wire` 按 `im.adapter` 选择构造函数，未知名字直接报错。
 3. 配置（`internal/config`）：
    * `im.adapter` 选择适配器（默认 `feishu`，见 `internal/config/defaults.go`）。

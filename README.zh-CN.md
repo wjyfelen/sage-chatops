@@ -12,6 +12,9 @@
 自带的聊天适配器面向飞书 / Lark。它用公开的
 [`lark-cli`](https://github.com/larksuite/cli) 以**你**（运维者）的身份登录来读取群聊，
 并通过自定义机器人的 **incoming webhook**（入站 webhook）在主聊天界面发消息。
+也可以改为通过飞书的**事件长连接**（WebSocket，不需要公网回调地址）接收 @；
+轮询会保留作为兜底补偿。该模式下应用机器人也能通过 `lark-cli` 发主聊天消息，
+因此不再需要自定义机器人 webhook。见[快速上手](#快速上手)第 4 步。
 
 **平台：** 当前内置飞书 / Lark；钉钉、企业微信等见[接入其他 IM](#接入其他-im)。
 
@@ -77,6 +80,13 @@ Claude 提出的变更从不直接执行：回答里带审批标记，机器人�
 [变更审批](#变更审批)）。
 
 ### 典型场景
+
+输入有两条路径。默认由 worker 按 cursor 轮询；打开 `im.events.enabled` 后，
+一个常驻的 `lark-cli event consume` 进程把 `im.message.receive_v1` 事件推给同样的
+worker。同时仍会按 `im.events.reconcile_sec`（默认 5 分钟）执行兜底轮询，每次回看最近
+`im.events.reconcile_window_sec`（默认 30 分钟）的会话，补上事件流或某次读取漏掉的
+@，并按消息 id 去重、不会重复回答；保存的 cursor 继续覆盖比窗口更长的停机。
+事件不是队列：连接断开期间平台发送的事件不会重放。
 
 **1. 在主聊天里提问**
 
@@ -159,7 +169,7 @@ sequenceDiagram
 ```
  群聊                        sage-chatops（每个群一个 worker）                  你的机器
  ────                       ──────────────────────────────────                ────────────
- @bot X 为什么失败？ ──────▶ 轮询（lark-cli，运维者身份）
+ @bot X 为什么失败？ ──────▶ 轮询（lark-cli，运维者身份），或事件
                             ├─ 丢弃：机器人消息、重复、没 @、不在提问者或审批人名单
                             ├─ 中止词？停止该 scope 的运行
                             └─ 入队 ──▶ 消费者（同时只跑一次）
@@ -168,7 +178,7 @@ sequenceDiagram
                                          ├─ prompt = <context> + <question>      claude --print
                                          │   + guide（observe 或 act）     ──▶  在你的工作目录中
                                          ├─ 到检查点发进度提示                    （CLAUDE.md、skills、MCP）
- 回答卡片  ◀── webhook ──────────────────┤
+ 回答卡片  ◀── webhook / 应用机器人 ─────┤
  话题回复  ◀── lark-cli 回复 ────────────┘（先过出站过滤）
 ```
 
@@ -261,14 +271,30 @@ level="observe|act">`、`<reply_format>` 和 `<asker …/>`。user prompt 为：
    `member_id` 的取法：在群里 @ 一次机器人，然后运行
    `sage-chatops ids <group_id>`：它会列出最近的消息及发送者 id，以及每个被 @ 者的 id。
    同一份输出也给出 `chats[].askers` 所需的 id。`group_id` 即 `lark-cli` 报告的群 id。
-4. **Claude home（可选）。** 想让机器人的 session 与你自己的分开，就给它一个
+4. **长连接输入（可选）。** 如果想不再以轮询为主、改用飞书事件长连接接收 @：
+   * 配置一个带**机器人**能力的自建应用。在其开发者后台添加
+     `im.message.receive_v1` 事件，订阅方式选择“使用长连接接收事件”；授予读取群聊中
+     @ 机器人消息和以应用身份发消息的权限；发布应用并把应用机器人拉进群。
+   * 让 `lark-cli` 能用上该应用的凭证（见其文档）。默认的
+     `im.ops.event_consume` 用 `--as bot` 订阅。上下文读取和话题回复仍然需要你的
+     **用户**登录，所以保留 `lark-cli auth login`。
+   * 把 `bots[].member_id` 设为应用机器人的 id（同样可用 `ids` 查到）。把
+     `webhook` 留空，主聊天卡片就由应用机器人经 `lark-cli` 发送；如果仍想让自定义
+     机器人发消息，就保留原来的 webhook。
+   * 打开事件流并重启：
+     ```jsonc
+     "im": {"events": {"enabled": true, "reconcile_sec": 300, "reconcile_window_sec": 1800}}
+     ```
+   兜底轮询每 `reconcile_sec` 回看最近 `reconcile_window_sec`，补上断线或某次读取
+   漏掉的事件；保存的 cursor 继续覆盖比窗口更长的停机。不需要公网地址或入站端口。
+5. **Claude home（可选）。** 想让机器人的 session 与你自己的分开，就给它一个
    独立的 Claude Code 配置目录，在那里登录一次，再设置 `claude.home`：
    ```sh
    CLAUDE_CONFIG_DIR=<directory> claude     # sign in, then quit
    ```
-5. **聊天指令词。** 批准、中止和 profile 命令在你为它们选定词语之前都是**关闭**的
+6. **聊天指令词。** 批准、中止和 profile 命令在你为它们选定词语之前都是**关闭**的
    （`approval.approve`、`approval.reject`、`commands.abort`、`commands.profile`）。
-6. **先检查，再重启服务。** `doctor`、`status`、`forget`、`ids` 和 `run` 都会自行读取
+7. **先检查，再重启服务。** `doctor`、`status`、`forget`、`ids` 和 `run` 都会自行读取
    `install.env_file` 指定的 secrets 文件，无需事先 export：
    ```sh
    sage-chatops doctor
@@ -358,10 +384,10 @@ JSONC 格式（允许注释和尾逗号），启动时读取一次；修改后�
 
 | 分组 | 用途 | 键 |
 |---|---|---|
-| `bots[]` | 机器人身份 | `name`, `member_id`, `webhook`, `signing_key` |
+| `bots[]` | 机器人身份 | `name`, `member_id`, `webhook`（启用 `im.events.enabled` 时可留空）, `signing_key` |
 | `chats[]` | 服务的群 | `name`, `group_id`, `bot`, `askers`（空 = 任何人）, `approvers`（空 = 提问者本人；配置后只有他们能结束等待，且不在 `askers` 里也能提问）, `cwd`, `profile` |
 | `claude` | Claude Code 如何启动 | `exec`, `argv`, `env`, `home`, `model`, `cwd`, `add_dirs`, `mcp_file`, `observe_tools`, `act_tools`, `act_mode`, `guide_file`, `health_prompt`, `max_chars`, `profiles[]`（`name`, `home`, `exec`, `model`） |
-| `im` | 聊天适配器 | `adapter`, `cli`, `ops`（各操作的 argv）, `lock_file`, `thread_link`, `reaction`, `keep_token_fresh`, `renew_ahead_sec`, `renew_check_sec`, `renew_retry_sec`, `alert_after_failures`, `alert_quiet_sec`, `webhook_timeout_sec` |
+| `im` | 聊天适配器 | `adapter`, `cli`, `ops`（各操作的 argv）, `events`（`enabled`, `reconcile_sec`, `reconcile_window_sec`, `retry_sec`）, `lock_file`, `thread_link`, `reaction`, `keep_token_fresh`, `renew_ahead_sec`, `renew_check_sec`, `renew_retry_sec`, `alert_after_failures`, `alert_quiet_sec`, `webhook_timeout_sec` |
 | `limits` | 时间与大小 | 见下一节 |
 | `approval` | 变更审批 | `marker`, `approve`, `reject` |
 | `commands` | 聊天指令词 | `abort`, `profile` |
@@ -375,10 +401,12 @@ JSONC 格式（允许注释和尾逗号），启动时读取一次；修改后�
 占位符：`claude.argv`/`env` —— `{prompt} {model} {mcp} {resume} {mode}
 {guide} {tools} {home} {cwd}`，列表型 `{tool} {add_dir}`（除非使用 `{prompt}`，
 prompt 走 stdin）。`im.ops` —— `read_recent` `{group_id} {since}`，
+`read_window` `{group_id} {since}`，
 `read_before` `{group_id} {until} {count}`，`read_thread` `{thread_id}`，
 `fetch_image` `{message_id} {key} {file}`，`react` `{message_id} {emoji}
 {body}`，`thread_card` `{message_id} {card}`，`thread_text` `{message_id}
-{text}`，`whoami`，`renew`。`im.thread_link` —— `{group_id} {message_id}
+{text}`，`whoami`，`renew`，`event_consume`，`send_card` `{group_id} {card}`，
+`send_text` `{group_id} {text}`。`im.thread_link` —— `{group_id} {message_id}
 {thread_id}`。`outbound.argv` —— `{chat} {sender}`。
 
 **Profile。** profile 来自 `claude.profiles` 列表。profile 中为空的字段回落到 `claude`
@@ -396,7 +424,7 @@ profile 会让该群的会话重新开始，因为 session 归属于某个 Claud
 
 | 键 | 默认值 | 理由 |
 |---|---|---|
-| `limits.poll_sec` | 8 | 每次轮询都会启动一个 `lark-cli` 进程。相比几十秒的模型运行，8 秒的拾取延迟很小，同时让进程开销和 API 调用保持适度。 |
+| `limits.poll_sec` | 8 | 每次轮询都会启动一个 `lark-cli` 进程。相比几十秒的模型运行，8 秒的拾取延迟很小，同时让进程开销和 API 调用保持适度。启用 `im.events.enabled` 后由 `im.events.reconcile_sec` 取代它作为轮询间隔。 |
 | `limits.poll_backoff_max_sec` | 240 | 读取失败后间隔逐次翻倍，最多 4 分钟：故障期间足够安静，恢复后又能较快察觉。 |
 | `limits.rescan_threads` | 5 | 有 session 的话题每次轮询都重读，以捕获旧根消息下的回复；5 个足以覆盖活跃讨论，又不会成倍增加调用。 |
 | `limits.queue_depth` | 32 | 每个群一次只答一个问题；排队超过 32 个说明出了问题，丢弃好过无限积压。 |
@@ -414,6 +442,9 @@ profile 会让该群的会话重新开始，因为 session 归属于某个 Claud
 | `im.renew_ahead_sec` / `renew_check_sec` / `renew_retry_sec` | 300 / 900 / 30 | 过期前五分钟续期；其余时间每 15 分钟检查一次；在续期窗口内快速重试。 |
 | `im.alert_after_failures` / `alert_quiet_sec` | 3 / 3600 | 一次读取失败是噪音；连续三次且无人登录才是真问题。每小时最多告警一次。 |
 | `im.webhook_timeout_sec` | 10 | webhook 请求很小；更慢就是网络问题。 |
+| `im.events.reconcile_sec` | 300 | 启用事件后，兜底轮询每 5 分钟一次；实时性由长连接负责，定时器只限制漏掉的消息或失效的事件流能潜伏多久。 |
+| `im.events.reconcile_window_sec` | 1800 | 每次兜底回看最近 30 分钟，事件流或某次读取漏掉的 @ 仍能被发现。`im.ops.read_window` 从新到旧分页读取（`--page-all`，最多 20 × 50 条），繁忙的窗口不会被单页截断；已处理的 id 会去重，更长的停机由 cursor 单独覆盖。 |
+| `im.events.retry_sec` | 5 | 事件消费者首次重连延迟；每次失败翻倍，最多到 `limits.poll_backoff_max_sec`。 |
 | `claude.max_chars` | 40000 | 超过这个长度聊天卡片就没法读了；它也限定了卡片拆分的上限。 |
 | `log.max_mb` / `keep` | 20 / 3 | 以有限的磁盘开销保留几天的排障历史。 |
 | `im.reaction` | `Typing` | 中性的"已看到、处理中"表情类型；设为 `none` 关闭。 |
@@ -429,7 +460,7 @@ sage-chatops [-config FILE] COMMAND
 | 命令 | 用途 |
 |---|---|
 | `run` | 服务所有群（默认）。Claude Code 启动检查失败时，先向受影响的群发卡片，再以退出码 75 退出；服务管理器 45 秒后重试。 |
-| `doctor` | 每项检查一行——配置、IM 登录、各群的 Claude Code、webhook 主机可达性（仅 TCP，不发任何消息）、工作目录——每个失败项下给出修复方法 |
+| `doctor` | 每项检查一行——配置、IM 登录、各群的 Claude Code、webhook 主机可达性（仅 TCP，不发任何消息；没有 webhook 的群跳过）、工作目录——每个失败项下给出修复方法 |
 | `status` | 按群列出：群、profile、读取 cursor、session、待审批项、记住的 id |
 | `forget CHAT` | 丢弃某个群的会话和待审批项；cursor 和已见 id 保留，因此不会重复作答（之后需重启守护进程） |
 | `ids GROUP [N]` | 按时间正序列出某群最近 N 条消息（默认 20，最多 50），附发送者 id 和每个被 @ 者的 id；配置未填完时也能用 |
@@ -461,6 +492,15 @@ sage-chatops [-config FILE] COMMAND
 * 每个群同时只跑一次；成本随群数和 session 长度增长（轮换限制了后者）。
 * webhook 发出的消息无法编辑，也拿不到其 id，因此没有实时更新的卡片。
 * webhook 不能往话题里发消息；话题回答使用你的身份。
+* 长连接输入需要自建应用机器人和相应事件权限；只授予窄的群 @ 机器人消息权限时，
+  @ 的对象必须是应用机器人；授予更宽的群消息权限时，应用机器人也能观察到对自定义
+  机器人的 @。断线后事件不会重放，补漏由每 5 分钟回看最近 30 分钟并按 id 去重的
+  兜底轮询负责。消息事件只带发送者的
+  open_id 而没有显示名，因此由事件接纳的问题在 prompt 里按 id 署名（上下文读取仍会
+  提供名字）。
+* 安全窗口的读取受 `im.ops.read_window` 限制（默认 20 页 × 50 条，从新到旧）。如果
+  30 分钟内有超过 1000 条消息，窗口只会被部分重读；遇到这么繁忙的群请调高
+  `--page-limit`。
 * 根消息早于 cursor 的话题，只有在已有 session 时，其下的回复才会被看到
   （最近的 `rescan_threads` 个会被重读）。在旧话题深处第一次 @ 机器人会被漏掉。
 * @ 出现在尚无回复的话题根消息上时，会在主聊天作答。

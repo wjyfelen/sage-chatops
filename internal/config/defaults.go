@@ -46,6 +46,7 @@ func (c *Config) intFields() []intField {
 		{&l.ProbeTimeout, 45}, {&l.ProbeCache, 600}, {&l.StartupProbe, 60}, {&l.HookTimeout, 20},
 		{&im.RenewAhead, 300}, {&im.RenewCheck, 900}, {&im.RenewRetry, 30},
 		{&im.StaleAfter, 3}, {&im.AlertQuiet, 3600}, {&im.WebhookWait, 10},
+		{&im.Events.ReconcileSec, 300}, {&im.Events.ReconcileWindowSec, 1800}, {&im.Events.RetrySec, 5},
 		{&c.Claude.MaxChars, 40000}, {&c.Log.MaxMB, 20}, {&c.Log.Keep, 3},
 	}
 }

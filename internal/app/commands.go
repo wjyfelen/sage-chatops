@@ -39,10 +39,13 @@ func Doctor(ctx context.Context, cfg *config.Config, w *Wiring, out io.Writer) i
 		checks = append(checks,
 			probe{what: "Claude Code answers" + tag + " home=" + homeLabel(ch.Launch.Home),
 				err: bot.HealthCheck(ctx, w.Claude, cfg, ch.Launch, timeout), fix: "start claude once with that home and sign in"},
-			probe{what: "webhook host reachable" + tag, err: dialWebhook(ctx, ch.Webhook, secs(cfg.IM.WebhookWait)),
-				fix: "check the bot's webhook value and outbound network access"},
 			probe{what: "working directory exists" + tag, err: isDir(ch.Cwd), fix: "set chats[].cwd or claude.cwd to an existing directory"},
 		)
+		if ch.Webhook != "" {
+			checks = append(checks, probe{what: "webhook host reachable" + tag,
+				err: dialWebhook(ctx, ch.Webhook, secs(cfg.IM.WebhookWait)),
+				fix: "check the bot's webhook value and outbound network access"})
+		}
 	}
 	failed := 0
 	fmt.Fprintln(out, "sage-chatops doctor")
@@ -172,6 +175,7 @@ func Forget(cfg *config.Config, args []string, out, errOut io.Writer) int {
 const (
 	envGuardTarget = "SAGE_CHATOPS_GUARD_TARGET"
 	envGuardHeld   = "SAGE_CHATOPS_GUARD_HELD"
+	envGuardSkip   = "SAGE_CHATOPS_GUARD_SKIP"
 	fallbackLock   = "~/.local/state/sage-chatops/im-cli.lock"
 )
 
@@ -193,7 +197,7 @@ func Guard(file, target string, args []string, stdin io.Reader, stdout, stderr i
 	}
 	cmd := exec.Command(target, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
-	if os.Getenv(envGuardHeld) == "1" {
+	if os.Getenv(envGuardHeld) == "1" || os.Getenv(envGuardSkip) == "1" {
 		return exitCode(cmd.Run())
 	}
 	release, err := flock.New(lockPath).Acquire(context.Background())

@@ -97,6 +97,7 @@ type IM struct {
 	Adapter     string              `json:"adapter"`
 	CLI         string              `json:"cli"`
 	Ops         map[string][]string `json:"ops"`
+	Events      Events              `json:"events"`
 	LockFile    string              `json:"lock_file"`
 	ThreadLink  string              `json:"thread_link"`
 	Reaction    string              `json:"reaction"`
@@ -107,6 +108,19 @@ type IM struct {
 	StaleAfter  int                 `json:"alert_after_failures"`
 	AlertQuiet  int                 `json:"alert_quiet_sec"`
 	WebhookWait int                 `json:"webhook_timeout_sec"`
+}
+
+// Events configures the long-connection event stream. Polling is always
+// kept as a reconciliation fallback: a long connection is not a queue, and
+// anything sent while it is down is only recovered by the poll cursor.
+type Events struct {
+	Enabled      bool `json:"enabled"`
+	ReconcileSec int  `json:"reconcile_sec"`
+	// ReconcileWindowSec is how far back each fallback poll re-scans. The
+	// cursor still covers downtime longer than this window; the window is
+	// the safety net for messages the event stream or a single read missed.
+	ReconcileWindowSec int `json:"reconcile_window_sec"`
+	RetrySec           int `json:"retry_sec"`
 }
 
 // Limits holds every timing and sizing knob of the daemon.
@@ -277,6 +291,9 @@ func FromEnv(v string) (string, error) {
 func (c *Config) Validate() error {
 	errs := c.checkBots()
 	errs = append(errs, c.checkChats()...)
+	if c.IM.Events.Enabled && len(c.IM.Ops["event_consume"]) == 0 {
+		errs = append(errs, errors.New("im.events.enabled requires a non-empty im.ops.event_consume"))
+	}
 	if o := c.Outbound.OnError; o != onErrorDeliver && o != onErrorWithhold {
 		errs = append(errs, fmt.Errorf("outbound.on_error must be %q or %q", onErrorWithhold, onErrorDeliver))
 	}
@@ -287,7 +304,17 @@ func (c *Config) Validate() error {
 func (c *Config) checkBots() []error {
 	var errs []error
 	for i, b := range c.Bots {
-		errs = append(errs, need(fmt.Sprintf("bots[%d]", i), "name", b.Name, "member_id", b.MemberID, "webhook", b.Webhook)...)
+		at := fmt.Sprintf("bots[%d]", i)
+		// With the event stream enabled a bot may post through lark-cli as
+		// the app bot instead of a custom-bot webhook.
+		kv := []string{"name", b.Name, "member_id", b.MemberID}
+		if !c.IM.Events.Enabled || b.Webhook != "" {
+			kv = append(kv, "webhook", b.Webhook)
+		}
+		errs = append(errs, need(at, kv...)...)
+		if c.IM.Events.Enabled && b.Webhook == "" && (len(c.IM.Ops["send_card"]) == 0 || len(c.IM.Ops["send_text"]) == 0) {
+			errs = append(errs, fmt.Errorf("%s: webhook is empty, so im.ops.send_card and im.ops.send_text are required", at))
+		}
 	}
 	return errs
 }

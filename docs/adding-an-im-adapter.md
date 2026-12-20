@@ -2,8 +2,9 @@
 
 **English** | [简体中文](adding-an-im-adapter.zh-CN.md)
 
-The bot core never talks to a chat platform directly. It only uses the four
-interfaces in `internal/im/im.go`; an *adapter* implements them for one
+The bot core never talks to a chat platform directly. It only uses the
+interfaces in `internal/im/im.go` (`Reader`, `Actor`, `Broadcaster`, `Auth`
+and the optional `EventSource`); an *adapter* implements them for one
 platform. The only built-in adapter is Feishu / Lark (`internal/im/feishu`).
 This guide explains the extension points, how the Feishu adapter maps onto
 them, what DingTalk and WeCom (WeChat Work) would need, and how to test a new
@@ -51,6 +52,7 @@ The core relies on these fields of `im.Message`:
 | Method | When the core calls it | Contract | On error |
 |---|---|---|---|
 | `Recent(ctx, groupID, sinceMs)` | every poll (`limits.poll_sec`, backing off up to `poll_backoff_max_sec`) with the stored cursor | messages created **at or after** `sinceMs`, oldest first, **thread replies flattened in** with `InThread=true`. Overlap is fine: ids are de-duplicated | the cursor does not move; after `im.alert_after_failures` failures in a row the core calls `Auth.Identity` and, if nobody is signed in, posts a sign-in alert (at most once per `im.alert_quiet_sec`) |
+| `Window(ctx, groupID, sinceMs)` (optional, `WindowReader`) | event-mode safety poll (`im.events.reconcile_sec` when enabled) | same shape as `Recent`, but should page through a recent window instead of returning one page; overlap is fine | logged; the cursor round that already succeeded still proceeds |
 | `Earlier(ctx, groupID, untilMs, n)` | background for a main-chat question (`limits.context_cap + 1` messages), and the `ids` command (n ≤ 50) | up to `n` messages created **at or before** `untilMs`, oldest first | logged; the question is answered without background |
 | `Thread(ctx, threadID)` | background for a thread question, and every poll for the `limits.rescan_threads` most recent threads that have a session | the root and all replies, oldest first | logged; that thread is skipped this round |
 | `FetchImage(ctx, messageID, key, dir)` | once per key in `Message.ImageKeys` of a question | save the image under `dir` (create it, mode 0700) and return the file path | logged; the prompt says the image is missing |
@@ -79,6 +81,18 @@ the card as `PostText(card.PlainText())`; a failed `PostText` is logged.
 Webhook URLs are secrets: never put them in error messages (the Feishu webhook
 strips the URL from `*url.Error`).
 
+### EventSource — optional push input
+
+An adapter may also implement `EventSource.Run(ctx, deliver)` to push messages
+instead of waiting for the poller. The core starts it once next to the polling
+workers, routes each `im.Message` by `GroupID` to the matching worker, and
+keeps the periodic poll running as a reconciliation fallback (the interval is
+`im.events.reconcile_sec`, and each pass re-reads the last
+`im.events.reconcile_window_sec`). `Run` must keep retrying its transport until
+`ctx` is done; a disconnect is not a reason to return. The same
+`im.Message` may arrive from both paths, so ids must be stable and the core
+de-duplicates them.
+
 ### Auth — operator identity
 
 `Identity(ctx)` returns `SignedIn`, `ExpiresMs` (0 when unknown) and a `Note`.
@@ -98,17 +112,22 @@ bodies, tokens or webhook URLs: errors end up in the log file.
 | Interface | Feishu implementation | Where |
 |---|---|---|
 | `Reader.Recent` / `Earlier` / `Thread` | `lark-cli` subprocess (`im.ops.read_recent` / `read_before` / `read_thread`), output parsed leniently into `im.Message` | `internal/im/feishu/client.go`, `parse.go` |
+| `Reader.Window` (optional) | `lark-cli` `im.ops.read_window`, newest-first with `--page-all`, parsed by the same list parser | `client.go` |
 | `Reader.FetchImage` | `lark-cli` `im.ops.fetch_image`, run with `dir` as working directory | `client.go` |
 | `Actor.React` / `ThreadCard` / `ThreadText` | `lark-cli` `im.ops.react` / `thread_card` / `thread_text` as the operator | `client.go` |
 | `Broadcaster` | custom-bot incoming webhook with optional signature (`timestamp` + `sign` in the body) | `webhook.go` |
+| `Broadcaster` (event mode) | `im.ops.send_card` / `send_text` as the app bot when the chat has no webhook | `botchat.go` |
+| `EventSource` (optional) | `im.ops.event_consume` child (`lark-cli event consume`), one NDJSON line per event | `events.go` |
 | `Auth` | `lark-cli auth status` (`im.ops.whoami`) | `client.go`, `token.go` |
 | card rendering | `im.Card` → card JSON 2.0, paginated under the 20 KB webhook body limit | `card.go` |
 | token keeper (optional) | `Freshener` calls `im.ops.renew` before the reported expiry | `token.go` |
 
-Every subprocess call holds the cross-process lock `im.lock_file`
+Every short subprocess call holds the cross-process lock `im.lock_file`
 (`internal/flock`), so the daemon, the `cli-guard` command and the optional
 shim never refresh the operator token at the same time. A new CLI-based
-adapter should reuse that lock for the same reason.
+adapter should reuse that lock for the same reason. The long-connection
+consumer is the exception: it lives for the daemon's lifetime and uses the
+app bot identity, so it explicitly skips the shim's lock.
 
 ---
 
@@ -120,14 +139,14 @@ adapter should reuse that lock for the same reason.
 2. In `internal/app/app.go` add a constructor with the same shape as
    `feishuAdapter` and register it in the `adapters` map:
    ```go
-   var adapters = map[string]func(cfg *config.Config, cmd execx.Commander, log *slog.Logger) adapter{
+   var adapters = map[string]func(cfg *config.Config, cmd execx.OS, log *slog.Logger) adapter{
        "feishu": feishuAdapter,
        "<name>": <name>Adapter,
    }
    ```
    The constructor fills the unexported `adapter` struct: `reader`, `actor`,
-   `auth`, an optional `background` loop (token keeping) and
-   `broadcast func(ch config.Chat) im.Broadcaster`. `Wire` picks the
+   `auth`, an optional `events` source, an optional `background` loop (token
+   keeping) and `broadcast func(ch config.Chat) im.Broadcaster`. `Wire` picks the
    constructor by `im.adapter` and rejects unknown names.
 3. Settings (`internal/config`):
    * `im.adapter` selects the adapter (default `feishu`, `internal/config/defaults.go`).

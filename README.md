@@ -14,7 +14,11 @@ carries messages back and forth and enforces the approval step for changes.
 The included chat adapter targets Feishu / Lark. It reads the chat with the
 public [`lark-cli`](https://github.com/larksuite/cli) signed in as **you** (the
 operator) and posts on the main chat surface through a custom-bot **incoming
-webhook**.
+webhook**. It can instead receive @-mentions over a Feishu **event long
+connection** (a WebSocket, no public callback URL); polling stays on as a
+reconciliation fallback. In that mode the app bot can also post through
+`lark-cli`, so no custom-bot webhook is needed. See step 4 under
+[Getting started](#getting-started).
 
 **Platforms:** Feishu / Lark is built in. For DingTalk, WeCom and other
 platforms, see [Other IM platforms](#other-im-platforms).
@@ -82,6 +86,16 @@ the chat starts a second run with the act-level tools (see
 [Approval of changes](#approval-of-changes)).
 
 ### Typical scenarios
+
+There are two input paths. By default the worker polls with a cursor. With
+`im.events.enabled`, a long-lived `lark-cli event consume` process pushes
+`im.message.receive_v1` events into the same workers. A safety poll still
+runs every `im.events.reconcile_sec` (default 5 min) and re-reads the last
+`im.events.reconcile_window_sec` of conversation (default 30 min), so a
+mention missed by the stream or by an earlier read is caught without answering
+a question twice; the cursor still covers downtime longer than that window.
+Events are not a queue: the platform does not replay what was sent while the
+stream was down.
 
 **1. A question in the main chat**
 
@@ -164,7 +178,7 @@ sequenceDiagram
 ```
  chat                       sage-chatops (one worker per chat)                your machine
  ────                       ──────────────────────────────────                ────────────
- @bot why is X failing? ──▶ poll (lark-cli, operator identity)
+ @bot why is X failing? ──▶ poll (lark-cli, operator identity), or events
                             ├─ drop: bots, duplicates, no mention, not an asker or approver
                             ├─ abort word? stop the run of that scope
                             └─ queue ──▶ consumer (one run at a time)
@@ -173,7 +187,7 @@ sequenceDiagram
                                          ├─ prompt = <context> + <question>      claude --print
                                          │   + guide (observe or act)      ──▶  in your working dir
                                          ├─ progress notes at checkpoints        (CLAUDE.md, skills, MCP)
- answer card  ◀── webhook ───────────────┤
+ answer card  ◀── webhook / app bot ─────┤
  thread reply ◀── lark-cli reply ────────┘ (outbound filter first)
 ```
 
@@ -277,16 +291,39 @@ messages as you).
    `sage-chatops ids <group_id>`: it lists the latest messages with sender ids
    and the id of everyone mentioned. The same output gives the ids for
    `chats[].askers`. `group_id` is the chat id as `lark-cli` reports it.
-4. **Claude home (optional).** To keep the bot's sessions apart from yours,
+4. **Long-connection input (optional).** To receive @-mentions over a Feishu
+   event long connection instead of polling as the primary input:
+   * Configure a self-built Feishu app with the **Bot** capability. In its
+     developer console add the `im.message.receive_v1` event and set the
+     subscription mode to *Use long connection to receive events*; grant the
+     permission to read group messages that @ the bot and to send messages
+     as the bot; publish the app and add its bot to the group.
+   * Make the app's credentials available to `lark-cli` (see its
+     documentation). The default `im.ops.event_consume` subscribes with
+     `--as bot`. Your **user** sign-in is still needed for context reads and
+     thread replies, so keep `lark-cli auth login`.
+   * Set `bots[].member_id` to the app bot's id (the same `ids` command
+     lists it). Leave `webhook` empty to make the app bot post main-chat
+     cards through `lark-cli`; keep the custom-bot webhook if you want that
+     bot to post instead.
+   * Enable the stream and restart:
+     ```jsonc
+     "im": {"events": {"enabled": true, "reconcile_sec": 300, "reconcile_window_sec": 1800}}
+     ```
+   Every `reconcile_sec` the fallback re-reads the last `reconcile_window_sec`,
+   so events missed during a disconnect (or by a read) are caught; the saved
+   cursor still covers downtime longer than the window. No public URL or
+   inbound port is required.
+5. **Claude home (optional).** To keep the bot's sessions apart from yours,
    give it its own Claude Code config directory, sign in there once and set
    `claude.home`:
    ```sh
    CLAUDE_CONFIG_DIR=<directory> claude     # sign in, then quit
    ```
-5. **Chat words.** Approval, abort and profile commands are **off** until you
+6. **Chat words.** Approval, abort and profile commands are **off** until you
    choose words for them (`approval.approve`, `approval.reject`,
    `commands.abort`, `commands.profile`).
-6. **Check, then restart the service.** `doctor`, `status`, `forget`, `ids` and
+7. **Check, then restart the service.** `doctor`, `status`, `forget`, `ids` and
    `run` all read the secrets file named by `install.env_file` themselves, so
    nothing has to be exported first:
    ```sh
@@ -390,10 +427,10 @@ Rules that apply everywhere:
 
 | Group | Purpose | Keys |
 |---|---|---|
-| `bots[]` | bot identities | `name`, `member_id`, `webhook`, `signing_key` |
+| `bots[]` | bot identities | `name`, `member_id`, `webhook` (optional when `im.events.enabled`), `signing_key` |
 | `chats[]` | served groups | `name`, `group_id`, `bot`, `askers` (empty = anyone), `approvers` (empty = the asker; when set, only they end a wait, and they may ask even outside `askers`), `cwd`, `profile` |
 | `claude` | how Claude Code starts | `exec`, `argv`, `env`, `home`, `model`, `cwd`, `add_dirs`, `mcp_file`, `observe_tools`, `act_tools`, `act_mode`, `guide_file`, `health_prompt`, `max_chars`, `profiles[]` (`name`, `home`, `exec`, `model`) |
-| `im` | chat adapter | `adapter`, `cli`, `ops` (per-operation argv), `lock_file`, `thread_link`, `reaction`, `keep_token_fresh`, `renew_ahead_sec`, `renew_check_sec`, `renew_retry_sec`, `alert_after_failures`, `alert_quiet_sec`, `webhook_timeout_sec` |
+| `im` | chat adapter | `adapter`, `cli`, `ops` (per-operation argv), `events` (`enabled`, `reconcile_sec`, `reconcile_window_sec`, `retry_sec`), `lock_file`, `thread_link`, `reaction`, `keep_token_fresh`, `renew_ahead_sec`, `renew_check_sec`, `renew_retry_sec`, `alert_after_failures`, `alert_quiet_sec`, `webhook_timeout_sec` |
 | `limits` | timing and sizes | see the next section |
 | `approval` | change approval | `marker`, `approve`, `reject` |
 | `commands` | chat words | `abort`, `profile` |
@@ -407,10 +444,12 @@ Rules that apply everywhere:
 Placeholders: `claude.argv`/`env` — `{prompt} {model} {mcp} {resume} {mode}
 {guide} {tools} {home} {cwd}`, lists `{tool} {add_dir}` (the prompt goes to
 stdin unless `{prompt}` is used). `im.ops` — `read_recent` `{group_id} {since}`,
+`read_window` `{group_id} {since}`,
 `read_before` `{group_id} {until} {count}`, `read_thread` `{thread_id}`,
 `fetch_image` `{message_id} {key} {file}`, `react` `{message_id} {emoji}
 {body}`, `thread_card` `{message_id} {card}`, `thread_text` `{message_id}
-{text}`, `whoami`, `renew`. `im.thread_link` — `{group_id} {message_id}
+{text}`, `whoami`, `renew`, `event_consume`, `send_card` `{group_id} {card}`,
+`send_text` `{group_id} {text}`. `im.thread_link` — `{group_id} {message_id}
 {thread_id}`. `outbound.argv` — `{chat} {sender}`.
 
 **Profiles.** Profiles come from the `claude.profiles` list. A profile's empty
@@ -429,7 +468,7 @@ implementation. No rules ship with the project.
 
 | Key | Default | Reasoning |
 |---|---|---|
-| `limits.poll_sec` | 8 | Each poll starts a `lark-cli` process. An 8 s pickup delay is small next to a model run of tens of seconds and keeps process churn and API calls modest. |
+| `limits.poll_sec` | 8 | Each poll starts a `lark-cli` process. An 8 s pickup delay is small next to a model run of tens of seconds and keeps process churn and API calls modest. With `im.events.enabled`, `im.events.reconcile_sec` replaces it as the poll interval. |
 | `limits.poll_backoff_max_sec` | 240 | After read failures the interval doubles up to 4 min: quiet enough during an outage, quick enough to notice recovery. |
 | `limits.rescan_threads` | 5 | Threads with a session are re-read every poll to catch replies under old roots; five covers active discussions without multiplying calls. |
 | `limits.queue_depth` | 32 | Questions are answered one at a time per chat; more than 32 waiting means something is wrong, and dropping is better than an endless backlog. |
@@ -447,6 +486,9 @@ implementation. No rules ship with the project.
 | `im.renew_ahead_sec` / `renew_check_sec` / `renew_retry_sec` | 300 / 900 / 30 | Renew five minutes before expiry; otherwise check every 15 min; retry quickly inside the window. |
 | `im.alert_after_failures` / `alert_quiet_sec` | 3 / 3600 | One failed read is noise; three in a row with nobody signed in is real. At most one alert an hour. |
 | `im.webhook_timeout_sec` | 10 | Webhook posts are tiny; anything slower is a network problem. |
+| `im.events.reconcile_sec` | 300 | With events enabled, the fallback poll runs every 5 min; the long connection provides the latency, while the timer bounds how long a missed message or a dead stream can go unnoticed. |
+| `im.events.reconcile_window_sec` | 1800 | Each fallback re-reads the last 30 min, so a mention the stream or one read missed is still found. `im.ops.read_window` pages newest-first (`--page-all`, up to 20 × 50 messages) so a busy window is not cut off at one page. Processed ids are de-duplicated; the cursor separately covers downtime longer than the window. |
+| `im.events.retry_sec` | 5 | First reconnect delay of the event consumer; it doubles per failed start up to `limits.poll_backoff_max_sec`. |
 | `claude.max_chars` | 40000 | Above that a chat card stops being readable; it also bounds the card splitting. |
 | `log.max_mb` / `keep` | 20 / 3 | Enough history for a few days of debugging at a bounded disk cost. |
 | `im.reaction` | `Typing` | A neutral "seen, working on it" emoji type; `none` turns it off. |
@@ -462,7 +504,7 @@ sage-chatops [-config FILE] COMMAND
 | Command | Purpose |
 |---|---|
 | `run` | serve every chat (default). Exits with 75 when Claude Code fails its start-up check, after posting a card to the affected chats; the service manager retries after 45 s. |
-| `doctor` | one line per check — settings, IM sign-in, Claude Code per chat, webhook host reachability (TCP only, nothing is posted), working directory — with a fix under each failure |
+| `doctor` | one line per check — settings, IM sign-in, Claude Code per chat, webhook host reachability (TCP only, nothing is posted; skipped for chats without a webhook), working directory — with a fix under each failure |
 | `status` | per chat: group, profile, read cursor, sessions, waiting approvals, remembered ids |
 | `forget CHAT` | drop a chat's conversations and approvals; the cursor and seen ids stay so nothing is answered twice (restart the daemon afterwards) |
 | `ids GROUP [N]` | list the last N (default 20, at most 50) messages of a group, oldest first, with sender ids and the ids of everyone mentioned; works before the settings are filled in |
@@ -480,7 +522,7 @@ sage-chatops [-config FILE] COMMAND
 | Anyone in the group can make Claude act in your working directory | observe mode by default; changes need an approve word in the same scope from the member who asked, or from `chats[].approvers` when set, and run once; `chats[].askers` narrows who may ask | The guide is an instruction, not a sandbox, and `observe_tools` can be too broad (a generic shell tool defeats the purpose). Treat every MCP server and CLI reachable from the working directory as reachable by the group. |
 | Prompt injection through chat content | message text is escaped inside tagged blocks; context is marked as background | A model can still be persuaded by content it reads. Keep act tools narrow. |
 | Leaking credentials | webhooks and keys only via `env:`; secrets file and settings mode 600, data dir mode 700; logs show templates, not message bodies or webhook URLs | Anyone with your user account can read them. |
-| Your user token being refreshed by two processes at once | every `lark-cli` call from the daemon holds one cross-process lock; the optional shim queues your terminal and other agents behind the same lock | Tools that call the platform API without `lark-cli` are not covered. |
+| Your user token being refreshed by two processes at once | every short `lark-cli` call from the daemon holds one cross-process lock; the optional shim queues your terminal and other agents behind the same lock | Tools that call the platform API without `lark-cli` are not covered. The long-connection consumer runs as the app bot and stays outside the user-token lock. |
 | Replies under your name | `texts.relay_label` / `texts.relay_footer` can label thread replies (both empty by default) | They still appear as you. |
 | Leaking thread content to the whole group | if a thread reply finally fails, the main chat only gets a short notice, never the answer | — |
 | Shell injection | commands are argument lists, no shell is involved | — |
@@ -497,6 +539,18 @@ sage-chatops [-config FILE] COMMAND
 * Webhook posts cannot be edited and their ids are unknown, so there is no
   live-updating card.
 * Webhooks cannot post into threads; thread answers use your identity.
+* Long-connection input needs a self-built app bot and its event permission;
+  with the narrow group permission the app bot must be the @ target, while a
+  broader group-message permission lets the app bot observe mentions of a
+  custom bot. Events are not replayed after a disconnect, so the 5-minute
+  fallback (which re-reads the last 30 minutes and de-duplicates ids) controls
+  catch-up. Message events carry the sender's open_id
+  but no display name, so a question admitted by event is attributed by id in
+  the prompt (context reads still provide names).
+* The safety window read is capped by `im.ops.read_window` (default 20 pages
+  of 50 messages, newest first). A 30-minute window with more than 1000
+  messages is only partially re-read; raise `--page-limit` if a group is that
+  busy.
 * A reply under a thread root older than the cursor is seen only if the thread
   already has a session (the `rescan_threads` most recent ones are re-read).
   A first mention deep inside an old thread is missed.

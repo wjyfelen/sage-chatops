@@ -136,22 +136,33 @@ type adapter struct {
 	reader     im.Reader
 	actor      im.Actor
 	auth       im.Auth
+	events     im.EventSource
 	background func(ctx context.Context)
 	broadcast  func(ch config.Chat) im.Broadcaster
 }
 
 // adapters maps im.adapter to its constructor.
-var adapters = map[string]func(cfg *config.Config, cmd execx.Commander, log *slog.Logger) adapter{
+var adapters = map[string]func(cfg *config.Config, cmd execx.OS, log *slog.Logger) adapter{
 	"feishu": feishuAdapter,
 }
 
-func feishuAdapter(cfg *config.Config, cmd execx.Commander, log *slog.Logger) adapter {
+func feishuAdapter(cfg *config.Config, cmd execx.OS, log *slog.Logger) adapter {
 	cli := &feishu.CLI{Bin: cfg.IM.CLI, Cmd: cmd, Lock: flock.New(cfg.IM.LockFile), Env: []string{feishu.GuardHeldEnv}}
 	client := &feishu.Client{CLI: cli, Ops: cfg.IM.Ops}
 	a := adapter{reader: client, actor: client, auth: client,
 		broadcast: func(ch config.Chat) im.Broadcaster {
+			if ch.Webhook == "" {
+				return &feishu.BotChat{Client: client, ChatID: ch.GroupID}
+			}
 			return &feishu.Webhook{URL: ch.Webhook, Secret: ch.SigningKey, Timeout: secs(cfg.IM.WebhookWait)}
 		}}
+	if cfg.IM.Events.Enabled {
+		a.events = &feishu.EventSource{
+			Bin: cfg.IM.CLI, Args: tmpl.Expand(cfg.IM.Ops["event_consume"], tmpl.Vars{}),
+			Cmd: cmd, Env: []string{feishu.GuardSkipEnv}, Log: log,
+			Retry: secs(cfg.IM.Events.RetrySec), RetryMax: secs(cfg.Limits.PollBackoffMax),
+		}
+	}
 	if *cfg.IM.KeepFresh {
 		f := &feishu.Freshener{Auth: client, Renewer: client, Ahead: secs(cfg.IM.RenewAhead),
 			Check: secs(cfg.IM.RenewCheck), Retry: secs(cfg.IM.RenewRetry), Log: log}
@@ -172,6 +183,7 @@ func Wire(cfg *config.Config, log *slog.Logger) (*Wiring, error) {
 	w := &Wiring{Auth: a.auth, Background: a.background, Claude: claude}
 	w.Deps = bot.Deps{
 		Cfg: cfg, Reader: a.reader, Actor: a.actor, Auth: a.auth, Claude: claude, Log: log,
+		Events:      a.events,
 		Broadcaster: a.broadcast, Filter: outboundFilter(cfg, osCmd, log), Alert: alertHook(cfg, osCmd, log),
 	}
 	return w, nil

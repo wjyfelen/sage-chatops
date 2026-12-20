@@ -26,14 +26,17 @@ const (
 )
 
 type fakeReader struct {
-	mu      sync.Mutex
-	next    []im.Message
-	errs    []error
-	since   []int64
-	earlier []im.Message
-	threads map[string][]im.Message
-	badImg  map[string]bool
-	ctxErr  error
+	mu          sync.Mutex
+	next        []im.Message
+	errs        []error
+	since       []int64
+	windowSince []int64
+	windowNext  []im.Message
+	windowErr   error
+	earlier     []im.Message
+	threads     map[string][]im.Message
+	badImg      map[string]bool
+	ctxErr      error
 }
 
 func (f *fakeReader) Recent(_ context.Context, _ string, since int64) ([]im.Message, error) {
@@ -64,6 +67,16 @@ func (f *fakeReader) Earlier(_ context.Context, _ string, until int64, n int) ([
 		out = out[len(out)-n:]
 	}
 	return out, nil
+}
+
+func (f *fakeReader) Window(_ context.Context, _ string, since int64) ([]im.Message, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.windowSince = append(f.windowSince, since)
+	if f.windowErr != nil {
+		return nil, f.windowErr
+	}
+	return f.windowNext, nil
 }
 
 func (f *fakeReader) Thread(_ context.Context, id string) ([]im.Message, error) {

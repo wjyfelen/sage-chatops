@@ -192,13 +192,15 @@ func flattenField(k string, v any, out []string) []string {
 var (
 	reImgMarker = regexp.MustCompile(`!\[[^\]]*\]\((img_[A-Za-z0-9_\-]+)\)`)
 	reImgKey    = regexp.MustCompile(`"image_key"\s*:\s*\\?"(img_[A-Za-z0-9_\-]+)`)
+	// lark-cli renders an image event message as "[Image: img_xxx]".
+	reImgBracket = regexp.MustCompile(`\[Image:\s*(img_[A-Za-z0-9_\-]+)\]`)
 )
 
 // imageKeys finds image resource keys in rendered or raw content.
 func imageKeys(content string) []string {
 	seen := map[string]bool{}
 	var keys []string
-	for _, re := range []*regexp.Regexp{reImgMarker, reImgKey} {
+	for _, re := range []*regexp.Regexp{reImgMarker, reImgKey, reImgBracket} {
 		for _, m := range re.FindAllStringSubmatch(content, -1) {
 			if !seen[m[1]] {
 				seen[m[1]] = true

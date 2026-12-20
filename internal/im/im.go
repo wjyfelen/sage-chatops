@@ -91,6 +91,14 @@ type Reader interface {
 	FetchImage(ctx context.Context, messageID, key, dir string) (string, error)
 }
 
+// WindowReader is an optional extension of Reader. The event-mode safety poll
+// calls Window to re-read a recent time window by paging through results
+// (the normal Recent call is one page from the cursor). Adapters that do not
+// implement it fall back to Recent with a window start.
+type WindowReader interface {
+	Window(ctx context.Context, groupID string, sinceMs int64) ([]Message, error)
+}
+
 // Actor writes with the operator's identity: reactions and thread replies.
 type Actor interface {
 	React(ctx context.Context, messageID, emoji string) error
@@ -114,4 +122,12 @@ type Identity struct {
 // Auth reports the operator identity.
 type Auth interface {
 	Identity(ctx context.Context) (Identity, error)
+}
+
+// EventSource pushes chat messages as they arrive instead of the bot asking
+// for them on a timer. Run blocks until ctx is done; adapters are expected
+// to keep retrying their transport themselves, so an error return is a last
+// resort signal rather than a normal disconnect.
+type EventSource interface {
+	Run(ctx context.Context, deliver func(Message)) error
 }

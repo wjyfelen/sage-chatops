@@ -55,7 +55,30 @@ func TestDefaultsAreNeutral(t *testing.T) {
 	tu.Must(t, reflect.DeepEqual(c.Limits.ProgressAt, DefaultProgressAt) && reflect.DeepEqual(c.Limits.ThreadRetryGaps, DefaultThreadRetryGaps), "list defaults")
 	tu.Must(t, c.Approval.Marker == DefaultMarker && len(c.Approval.Approve) == 0 && len(c.Commands.Abort) == 0 && c.Commands.Profile == "", "no chat keywords by default")
 	tu.Must(t, c.IM.ThreadLink == "" && *c.IM.KeepFresh && strings.HasSuffix(c.IM.LockFile, "im-cli.lock"), "im defaults")
+	tu.Mustf(t, !c.IM.Events.Enabled && c.IM.Events.ReconcileSec == 300 && c.IM.Events.ReconcileWindowSec == 1800 &&
+		c.IM.Events.RetrySec == 5, "event defaults: %+v", c.IM.Events)
 	tu.Must(t, c.Texts.Progress != "" && c.Texts.ProfileError != "", "texts filled")
+}
+
+func TestEventsConfig(t *testing.T) {
+	base := `{"bots":[{"name":"b","member_id":"m"}],"chats":[{"name":"c","group_id":"g","bot":"b"}],
+		"claude":{"cwd":"/w"}%s}`
+	// With events on, a bot may have no webhook: the app bot sends instead.
+	c, err := Parse([]byte(fmt.Sprintf(base, `,"im":{"events":{"enabled":true}}`)))
+	tu.Must(t, err == nil, err)
+	tu.Mustf(t, c.IM.Events.ReconcileSec == 300 && c.IM.Events.ReconcileWindowSec == 1800 && c.IM.Events.RetrySec == 5 &&
+		len(c.IM.Ops["event_consume"]) > 0 && len(c.IM.Ops["read_window"]) > 0 &&
+		len(c.IM.Ops["send_card"]) > 0 && len(c.IM.Ops["send_text"]) > 0,
+		"events defaults/ops: %+v", c.IM)
+	// Without events a webhook is still required.
+	_, err = Parse([]byte(fmt.Sprintf(base, "")))
+	tu.Mustf(t, err != nil && strings.Contains(err.Error(), "webhook"), "webhook must be required: %v", err)
+	// Enabling the stream without its command, or dropping the app-bot send
+	// operations, is rejected before start-up.
+	_, err = Parse([]byte(fmt.Sprintf(base, `,"im":{"events":{"enabled":true},"ops":{"event_consume":[]}}`)))
+	tu.Mustf(t, err != nil && strings.Contains(err.Error(), "event_consume"), "empty event op: %v", err)
+	_, err = Parse([]byte(fmt.Sprintf(base, `,"im":{"events":{"enabled":true},"ops":{"send_card":[]}}`)))
+	tu.Mustf(t, err != nil && strings.Contains(err.Error(), "send_card"), "empty send op: %v", err)
 }
 
 func TestEmptyDeploymentValues(t *testing.T) {

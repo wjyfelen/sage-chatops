@@ -40,22 +40,59 @@ func growDelay(base time.Duration, misses int, limit time.Duration) time.Duratio
 // after a successful read, so nothing is skipped across failures.
 func (w *Worker) PollOnce(ctx context.Context) error {
 	ch := w.Chat()
-	msgs, err := w.deps.Reader.Recent(ctx, ch.GroupID, w.store.Cursor())
+	cursorMsgs, err := w.deps.Reader.Recent(ctx, ch.GroupID, w.store.Cursor())
 	if err != nil {
 		w.readFailed(ctx, err)
 		return err
 	}
 	w.readOK()
+
+	// Event mode: re-read a rolling window as a safety net. The cursor read
+	// above still covers downtime longer than the window and stays the only
+	// source of cursor advancement, so a truncated window can never skip
+	// backlog between the cursor and the window start.
+	var windowMsgs []im.Message
+	if w.reconcileWindow > 0 {
+		windowStart := w.now().UnixMilli() - w.reconcileWindow.Milliseconds()
+		if wr, ok := w.deps.Reader.(im.WindowReader); ok {
+			windowMsgs, err = wr.Window(ctx, ch.GroupID, windowStart)
+		} else {
+			windowMsgs, err = w.deps.Reader.Recent(ctx, ch.GroupID, windowStart)
+		}
+		if err != nil {
+			// Losing the safety net must not lose the cursor round that
+			// already succeeded; log it and try again next time.
+			w.log.Warn("window read failed", "since_ms", windowStart, "err", err)
+			windowMsgs = nil
+		}
+	}
+
+	msgs := append(cursorMsgs, windowMsgs...)
 	msgs = append(msgs, w.threadNews(ctx)...)
+	w.admitMu.Lock()
 	var newest int64
-	for _, m := range msgs {
+	for _, m := range cursorMsgs {
 		if !m.InThread {
 			newest = max(newest, m.CreateMs)
 		}
+	}
+	for _, m := range msgs {
 		w.admit(ctx, m)
 	}
 	w.store.AdvanceCursor(newest)
-	return w.store.Save()
+	w.admitMu.Unlock()
+	w.save()
+	return nil
+}
+
+// AcceptEvent admits a message pushed by the long-connection event source.
+// Polling keeps running next to it, so the same message can arrive from both
+// paths; admitMu plus the processed-id set make sure only one takes effect.
+func (w *Worker) AcceptEvent(ctx context.Context, m im.Message) {
+	w.admitMu.Lock()
+	w.admit(ctx, m)
+	w.admitMu.Unlock()
+	w.save()
 }
 
 // threadNews re-reads the threads that have a session (most recently used
@@ -144,5 +181,6 @@ func (w *Worker) abort(ctx context.Context, m im.Message) {
 // Forget clears the chat's conversations and pending approvals.
 func (w *Worker) Forget() error {
 	w.store.ResetSessions()
-	return w.store.Save()
+	w.save()
+	return nil
 }

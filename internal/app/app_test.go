@@ -16,6 +16,7 @@ import (
 	"github.com/wjyfelen/sage-chatops/internal/config"
 	"github.com/wjyfelen/sage-chatops/internal/execx"
 	"github.com/wjyfelen/sage-chatops/internal/filter"
+	"github.com/wjyfelen/sage-chatops/internal/im/feishu"
 	"github.com/wjyfelen/sage-chatops/internal/logx"
 	tu "github.com/wjyfelen/sage-chatops/internal/testutil"
 )
@@ -116,6 +117,26 @@ func TestDoctor(t *testing.T) {
 	cfg, _ := config.Load(s.file)
 	cfg.IM.Adapter = "nope"
 	tu.Must(t, dispatch(cfg, "doctor", nil, &bytes.Buffer{}, &bytes.Buffer{}) == 1, "doctor wiring error")
+}
+
+func TestEventsWiringAndDoctor(t *testing.T) {
+	s := newSandbox(t, true, true)
+	raw, err := os.ReadFile(s.file)
+	tu.Must(t, err == nil, err)
+	// Same deployment, but the bot posts as the app bot and events are on.
+	body := strings.Replace(string(raw), s.hooks.srv.URL, "", 1)
+	body = strings.Replace(body, `"im": {`, `"im": {"events": {"enabled": true},`, 1)
+	tu.Must(t, os.WriteFile(s.file, []byte(body), 0o600) == nil, "rewrite settings")
+	cfg, err := config.Load(s.file)
+	tu.Must(t, err == nil, err)
+	w, err := Wire(cfg, logx.Discard())
+	tu.Must(t, err == nil, err)
+	tu.Must(t, w.Deps.Events != nil, "event source was not wired")
+	ch := cfg.ResolvedChats()[0]
+	_, ok := w.Deps.Broadcaster(ch).(*feishu.BotChat)
+	tu.Must(t, ok, "webhook-less chat must post as the app bot")
+	code, out, _ := cli("-config", s.file, "doctor")
+	tu.Mustf(t, code == 0 && strings.Contains(out, "0 of 4 checks failed"), "doctor without webhook:\n%s", out)
 }
 
 func TestStatusAndForget(t *testing.T) {

@@ -42,6 +42,11 @@ type CLI struct {
 // GuardHeldEnv tells the lark-cli shim that its caller already holds the lock.
 const GuardHeldEnv = "SAGE_CHATOPS_GUARD_HELD=1"
 
+// GuardSkipEnv tells the lark-cli shim not to take the lock at all. Long-lived
+// consumers (the event stream) cannot hold the daemon's lock for their whole
+// lifetime; the event stream authenticates as the app bot, not the operator.
+const GuardSkipEnv = "SAGE_CHATOPS_GUARD_SKIP=1"
+
 func (c *CLI) run(ctx context.Context, tpl []string, dir string, args ...string) ([]byte, error) {
 	if c.Lock != nil {
 		release, err := c.Lock.Acquire(ctx)
